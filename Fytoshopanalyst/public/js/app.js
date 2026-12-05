@@ -1,0 +1,250 @@
+/**
+ * APP CONTROLLER — Điều hướng Left Sidebar, Reset lọc Gian hàng theo từng trang, Modal & Bootstrap
+ */
+window.OmniApp = (function () {
+  const Store = window.OmniStore;
+
+  const PAGE_TITLES = {
+    overview: 'Tổng quan Gian hàng',
+    orders: 'Đơn hàng & Phí sàn',
+    analytics: 'Phân tích bán hàng',
+    product_analytics: 'Phân tích Sản phẩm chính',
+    products: 'Quản lý Sản phẩm & Tồn kho',
+    customers: 'Khách hàng & Mua lại',
+    marketing: 'Quảng cáo & KOC',
+    import: 'Nhập dữ liệu & Kết nối API'
+  };
+
+  function renderShopSelectHtml(mode = 'auto') {
+    const cur = Store.state.filters.shop || 'all';
+    const shops = [
+      { id: 'all', label: 'Tất cả 3 Shop', dot: '' },
+      { id: 'shopee_api', label: 'Shopee Thường', dot: 'bg-orange-500' },
+      { id: 'shopee_manual', label: 'Shopee Mall', dot: 'bg-amber-500' },
+      { id: 'tiktok_api', label: 'TikTok Shop', dot: 'bg-slate-900' }
+    ];
+
+    const selectHtml = `
+      <select data-page-shop-select class="${mode === 'auto' ? 'md:hidden' : ''} text-xs font-semibold border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-slate-700 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500">
+        ${shops.map(s => `<option value="${s.id}" ${cur === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+      </select>
+    `;
+
+    if (mode === 'compact') return selectHtml;
+
+    const pillsHtml = `
+      <div class="hidden md:flex flex-wrap items-center gap-1.5" data-page-shop-pills>
+        ${shops.map(s => {
+          const act = cur === s.id;
+          const cls = act
+            ? 'px-3 py-1.5 rounded-full text-xs font-semibold bg-brand-600 text-white shadow-sm transition flex items-center gap-1.5'
+            : 'px-3 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition flex items-center gap-1.5';
+          const dot = s.dot ? `<span class="w-2 h-2 rounded-full ${act ? 'bg-white' : s.dot}"></span>` : '';
+          return `<button type="button" data-shop-btn="${s.id}" class="${cls}">${dot}${s.label}</button>`;
+        }).join('')}
+      </div>
+    `;
+
+    return `${pillsHtml}${selectHtml}`;
+  }
+
+  function syncTimeFilterVisibility() {
+    const tf = document.getElementById('global-time-filter');
+    const bar = document.getElementById('top-bar');
+    const titleEl = document.getElementById('top-bar-title');
+    if (titleEl) titleEl.textContent = PAGE_TITLES[Store.state.activePage] || 'Fyto Ecom';
+
+    const hideTime = Store.state.activePage === 'products' || Store.state.activePage === 'customers';
+    if (tf) tf.classList.toggle('hidden', hideTime);
+    if (bar) bar.classList.toggle('lg:hidden', hideTime);
+  }
+
+  function renderCurrentPage() {
+    Store.destroyCharts();
+    syncTimeFilterVisibility();
+    syncTimeUI();
+    const root = document.getElementById('page-root');
+    const pageModule = window.OmniPages[Store.state.activePage] || window.OmniPages.overview;
+    pageModule.render(root);
+
+    root.querySelectorAll('[data-goto-page]').forEach(el => {
+      el.addEventListener('click', () => navigateTo(el.dataset.gotoPage));
+    });
+
+    root.querySelectorAll('[data-page-shop-pills]').forEach(wrap => {
+      wrap.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-shop-btn]');
+        if (!btn) return;
+        Store.state.filters.shop = btn.dataset.shopBtn;
+        Store.state.pagination.orders = 1;
+        Store.state.pagination.dailyLog = 1;
+        Store.state.pagination.products = 1;
+        Store.state.pagination.productAnalytics = 1;
+    Store.state.pagination.customers = 1;
+    Store.state.pagination.marketing = 1;
+        renderCurrentPage();
+      });
+    });
+
+    root.querySelectorAll('select[data-page-shop-select]').forEach(sel => {
+      sel.addEventListener('change', (e) => {
+        Store.state.filters.shop = e.target.value;
+        Store.state.pagination.orders = 1;
+        Store.state.pagination.dailyLog = 1;
+        Store.state.pagination.products = 1;
+        Store.state.pagination.productAnalytics = 1;
+    Store.state.pagination.customers = 1;
+    Store.state.pagination.marketing = 1;
+        renderCurrentPage();
+      });
+    });
+
+    updateSidebarCounts();
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  function navigateTo(pageKey) {
+    Store.state.activePage = pageKey;
+    // Reset chọn gian hàng về mặc định mỗi khi chuyển trang
+    Store.state.filters.shop = 'all';
+    Store.state.pagination.orders = 1;
+    Store.state.pagination.dailyLog = 1;
+    Store.state.pagination.products = 1;
+    Store.state.pagination.productAnalytics = 1;
+    Store.state.pagination.customers = 1;
+    Store.state.pagination.marketing = 1;
+
+    document.querySelectorAll('#sidebar-nav .nav-item').forEach(btn => {
+      const active = btn.dataset.page === pageKey;
+      btn.classList.toggle('active', active);
+      btn.classList.toggle('text-slate-600', !active);
+    });
+    closeMobileSidebar();
+    renderCurrentPage();
+  }
+
+  function updateSidebarCounts() {
+    ['shopee_api', 'shopee_manual', 'tiktok_api'].forEach(id => {
+      const cnt = Store.state.data.orders.filter(o => o.shop_id === id).length;
+      const el = document.getElementById(`sb-count-${id}`);
+      if (el) el.textContent = `${cnt} đơn`;
+    });
+  }
+
+  function syncTimeUI() {
+    if (window.OmniShopeeFilter) window.OmniShopeeFilter.render();
+  }
+
+  function openMobileSidebar() {
+    document.getElementById('left-sidebar').classList.remove('-translate-x-full');
+    document.getElementById('sidebar-backdrop').classList.remove('hidden');
+  }
+
+  function closeMobileSidebar() {
+    document.getElementById('left-sidebar').classList.add('-translate-x-full');
+    document.getElementById('sidebar-backdrop').classList.add('hidden');
+  }
+
+  function openModal(innerHtml) {
+    const root = document.getElementById('modal-root');
+    root.innerHTML = innerHtml;
+    root.classList.remove('hidden');
+    root.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', closeModal));
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  function closeModal() {
+    const root = document.getElementById('modal-root');
+    root.classList.add('hidden');
+    root.innerHTML = '';
+  }
+
+
+  function openApiModal() {
+    const conn = Store.state.connected || {};
+    const rows = [
+      { id: 'shopee_api', name: 'Shopee Thường', dot: 'bg-orange-500', authUrl: '/auth/shopee/login?slot=shopee_api', ok: !!conn.shopee_api },
+      { id: 'shopee_manual', name: 'Shopee Mall', dot: 'bg-amber-500', authUrl: '/auth/shopee/login?slot=shopee_manual', ok: !!conn.shopee_manual },
+      { id: 'tiktok_api', name: 'TikTok Shop', dot: 'bg-slate-900', authUrl: '/auth/tiktok/login', ok: !!conn.tiktok_api }
+    ];
+
+    openModal(`
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
+        <div class="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Kết nối API Shopee &amp; TikTok Shop</h3>
+            <p class="text-[11px] text-slate-500">Tự động kéo Đơn hàng, 3 loại phí sàn, Sản phẩm và Shopee Ads</p>
+          </div>
+          <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div class="p-5 space-y-3 text-xs">
+          ${rows.map(r => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full ${r.dot}"></span>
+                <div>
+                  <div class="font-bold text-slate-900">${r.name}</div>
+                  <div class="text-[11px] ${r.ok ? 'text-emerald-600 font-semibold' : 'text-slate-500'}">${r.ok ? 'Đã kết nối API' : 'Chưa ủy quyền'}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <a href="${r.authUrl}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-semibold text-slate-700">Ủy quyền</a>
+                <button type="button" data-sync-shop="${r.id}" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">Đồng bộ 7 ngày</button>
+              </div>
+            </div>
+          `).join('')}
+          <p class="text-[11px] text-slate-500 pt-1">Lưu ý: Cần điền biến môi trường <code>SHOPEE_PARTNER_ID</code>, <code>SHOPEE_PARTNER_KEY</code>, <code>SHOPEE_REDIRECT_URL</code> hoặc <code>TIKTOK_APP_KEY</code>, <code>TIKTOK_APP_SECRET</code>, <code>TIKTOK_SERVICE_ID</code> trên Render trước khi bấm Ủy quyền.</p>
+        </div>
+      </div>
+    `);
+
+    document.querySelectorAll('button[data-sync-shop]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const sid = btn.dataset.syncShop;
+        btn.disabled = true;
+        btn.textContent = 'Đang kéo...';
+        try {
+          const res = await fetch(`/api/v1/sync/${sid}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ days: 7 })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Đồng bộ thất bại');
+          Store.showToast(`Đồng bộ xong ${Store.SHOPS[sid].name}: ${data.ordersCount || 0} đơn, ${data.productsCount || 0} SP!`);
+          if (Store.initCloudSync) await Store.initCloudSync(() => renderCurrentPage());
+          closeModal();
+        } catch (err) {
+          Store.showToast(err.message, 'error');
+          btn.disabled = false;
+          btn.textContent = 'Đồng bộ 7 ngày';
+        }
+      });
+    });
+  }
+
+  function init() {
+    document.getElementById('sidebar-nav').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-page]');
+      if (btn) navigateTo(btn.dataset.page);
+    });
+
+    document.getElementById('btn-open-sidebar').addEventListener('click', openMobileSidebar);
+    const apiBtn = document.getElementById('btn-open-api-modal');
+    if (apiBtn) apiBtn.addEventListener('click', openApiModal);
+    document.getElementById('btn-close-sidebar').addEventListener('click', closeMobileSidebar);
+    document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+
+    document.getElementById('modal-root').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-root') closeModal();
+    });
+
+    syncTimeUI();
+    renderCurrentPage();
+    if (Store.initCloudSync) Store.initCloudSync(() => renderCurrentPage());
+  }
+
+  window.addEventListener('DOMContentLoaded', init);
+
+  return { renderCurrentPage, navigateTo, updateSidebarCounts, syncTimeUI, openModal, closeModal, renderShopSelectHtml };
+})();
