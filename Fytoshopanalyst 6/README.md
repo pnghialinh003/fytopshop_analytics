@@ -1,0 +1,22 @@
+# Fyto Ecom — Fullstack Node.js + Supabase (Sẵn sàng Deploy Render)
+
+Hệ thống quản trị 3 gian hàng (**Shopee Thường**, **Shopee Mall**, **TikTok Shop**) với kho chung theo **Sản phẩm chính**, tự động quy đổi hệ số Combo và lưu trữ vĩnh viễn trên **Supabase PostgreSQL**.
+
+## Hướng dẫn Deploy miễn phí lên Render + Supabase (3 bước)
+
+### Bước 1: Tạo Database 8 bảng trên Supabase
+1. Đăng nhập [Supabase](https://supabase.com) → bấm **New Project**.
+2. Vào menu **SQL Editor** → dán toàn bộ nội dung file `supabase/schema.sql` → bấm **Run**.
+3. Vào **Project Settings → API** và copy 2 giá trị:
+   - **Project URL** (`SUPABASE_URL`)
+   - **service_role secret key** (`SUPABASE_SERVICE_ROLE_KEY`)
+
+### Bước 2: Đẩy mã nguồn lên GitHub
+1. Tạo 1 repository mới (Private hoặc Public) trên GitHub.
+2. Upload toàn bộ thư mục `Fytoshopanalyst` này lên repo đó (hoặc dùng `git init && git add . && git commit -m "init" && git push`).
+
+### Bước 3: Deploy 1 chạm trên Render
+1. Đăng nhập [Render](https://render.com) → chọn **New + → Blueprint** (hoặc **Web Service**) → chọn repo GitHub vừa tạo.
+2. Render tự nhận cấu hình từ file `render.yaml` (`npm install` / `npm start` / health check `/api/v1/health`).
+3. Điền 2 biến môi trường **`SUPABASE_URL`** và **`SUPABASE_SERVICE_ROLE_KEY`** rồi bấm **Deploy**.
+4. Khi trạng thái chuyển sang **Live**, mở đường link HTTPS của bạn — mọi file Excel bạn nạp và mọi thay đổi sản phẩm chính/tồn kho sẽ tự động lưu thẳng vào Supabase, không bao giờ bị mất dữ liệu.
