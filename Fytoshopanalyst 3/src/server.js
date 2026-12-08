@@ -18,7 +18,7 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 // ==============================================================================
 // 1. OAUTH ROUTES (ỦY QUYỀN GIAN HÀNG SHOPEE 1 & TIKTOK SHOP)
 // ==============================================================================
-app.get('/auth/shopee/login', (_req, res) => {
+app.get('/auth/shopee/login', (req, res) => {
   try {
     res.redirect(shopeeClient.getAuthUrl(String(req.query.slot || 'shopee_api')));
   } catch (err) {
