@@ -1,0 +1,560 @@
+const crypto = require('crypto');
+const storage = require('../storage');
+
+const HOSTS = {
+  live: 'https://partner.shopeemobile.com',
+  sandbox: 'https://openplatform.sandbox.test-stable.shopee.sg'
+};
+
+function getHost() {
+  return HOSTS[process.env.SHOPEE_ENV === 'sandbox' ? 'sandbox' : 'live'];
+}
+
+function getCredentials() {
+  const partnerId = Number(process.env.SHOPEE_PARTNER_ID);
+  const partnerKey = process.env.SHOPEE_PARTNER_KEY || '';
+  const redirectUrl = process.env.SHOPEE_REDIRECT_URL || 'http://localhost:3000/auth/shopee/callback';
+  if (!partnerId || !partnerKey) {
+    throw new Error('Thiếu SHOPEE_PARTNER_ID hoặc SHOPEE_PARTNER_KEY trong Environment Variables.');
+  }
+  return { partnerId, partnerKey, redirectUrl };
+}
+
+function signPublic(apiPath, timestamp) {
+  const { partnerId, partnerKey } = getCredentials();
+  return crypto.createHmac('sha256', partnerKey).update(`${partnerId}${apiPath}${timestamp}`).digest('hex');
+}
+
+function signShop(apiPath, timestamp, accessToken, externalShopId) {
+  const { partnerId, partnerKey } = getCredentials();
+  return crypto.createHmac('sha256', partnerKey).update(`${partnerId}${apiPath}${timestamp}${accessToken}${externalShopId}`).digest('hex');
+}
+
+function getAuthUrl(shopSlot = 'shopee_api') {
+  const { partnerId, redirectUrl } = getCredentials();
+  const apiPath = '/api/v2/shop/auth_partner';
+  const timestamp = Math.floor(Date.now() / 1000);
+  const sign = signPublic(apiPath, timestamp);
+  const cb = redirectUrl.includes('?') ? `${redirectUrl}&slot=${shopSlot}` : `${redirectUrl}?slot=${shopSlot}`;
+  const params = new URLSearchParams({
+    partner_id: String(partnerId),
+    timestamp: String(timestamp),
+    sign,
+    redirect: cb
+  });
+  return `${getHost()}${apiPath}?${params.toString()}`;
+}
+
+async function exchangeCodeForToken(code, externalShopId, shopSlot) {
+  const { partnerId } = getCredentials();
+  const apiPath = '/api/v2/auth/token/get';
+  const timestamp = Math.floor(Date.now() / 1000);
+  const sign = signPublic(apiPath, timestamp);
+
+  const res = await fetch(`${getHost()}${apiPath}?partner_id=${partnerId}&timestamp=${timestamp}&sign=${sign}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, shop_id: Number(externalShopId), partner_id: partnerId })
+  });
+  const json = await res.json();
+  if (json.error) throw new Error(`Shopee Token Error: ${json.error} - ${json.message}`);
+
+  // Auto-detect slot by known seller IDs if not specified
+  let targetSlot = shopSlot;
+  if (!targetSlot) {
+    if (String(externalShopId) === '760725242') targetSlot = 'shopee_manual';
+    else targetSlot = 'shopee_api';
+  }
+
+  return await storage.saveToken(targetSlot, {
+    shop_id: Number(externalShopId),
+    access_token: json.access_token,
+    refresh_token: json.refresh_token,
+    expire_at: Date.now() + (json.expire_in || 14400) * 1000
+  });
+}
+
+async function refreshAccessToken(shopSlot = 'shopee_api') {
+  const current = await storage.getToken(shopSlot);
+  if (!current || !current.refresh_token) {
+    throw new Error(`Gian hàng ${shopSlot} chưa ủy quyền Shopee OAuth.`);
+  }
+  const { partnerId } = getCredentials();
+  const apiPath = '/api/v2/auth/access_token/get';
+  const timestamp = Math.floor(Date.now() / 1000);
+  const sign = signPublic(apiPath, timestamp);
+
+  const res = await fetch(`${getHost()}${apiPath}?partner_id=${partnerId}&timestamp=${timestamp}&sign=${sign}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      refresh_token: current.refresh_token,
+      shop_id: Number(current.shop_id),
+      partner_id: partnerId
+    })
+  });
+  const json = await res.json();
+  if (json.error) throw new Error(`Shopee Refresh Error: ${json.error} - ${json.message}`);
+
+  return await storage.saveToken(shopSlot, {
+    shop_id: Number(current.shop_id),
+    access_token: json.access_token,
+    refresh_token: json.refresh_token,
+    expire_at: Date.now() + (json.expire_in || 14400) * 1000
+  });
+}
+
+async function getValidToken(shopSlot = 'shopee_api') {
+  const tok = await storage.getToken(shopSlot);
+  if (!tok || !tok.access_token) throw new Error(`Chưa kết nối API cho ${shopSlot}.`);
+  if (Date.now() >= (tok.expire_at || 0) - 300000) {
+    return await refreshAccessToken(shopSlot);
+  }
+  return tok;
+}
+
+async function shopGet(shopSlot, apiPath, extraParams = {}) {
+  const { partnerId } = getCredentials();
+  const tok = await getValidToken(shopSlot);
+  const ts = Math.floor(Date.now() / 1000);
+  const sign = signShop(apiPath, ts, tok.access_token, tok.shop_id);
+  const params = new URLSearchParams({
+    partner_id: String(partnerId),
+    timestamp: String(ts),
+    access_token: tok.access_token,
+    shop_id: String(tok.shop_id),
+    sign,
+    ...extraParams
+  });
+  const res = await fetch(`${getHost()}${apiPath}?${params.toString()}`);
+  const json = await res.json();
+  if (json.error) throw new Error(`Shopee ${apiPath}: ${json.error} - ${json.message}`);
+  return json.response || {};
+}
+
+const VN_OFFSET_SEC = 7 * 3600;
+
+function toVnDateTime(unixSec) {
+  const vnDate = new Date((Number(unixSec) + VN_OFFSET_SEC) * 1000);
+  const iso = vnDate.toISOString();
+  return { dateStr: iso.slice(0, 10), timeStr: `${iso.slice(0, 10)} ${iso.slice(11, 16)}` };
+}
+
+function startOfVnDaySec(daysAgo) {
+  const nowVn = new Date(Date.now() + VN_OFFSET_SEC * 1000);
+  const y = nowVn.getUTCFullYear();
+  const m = nowVn.getUTCMonth();
+  const d = nowVn.getUTCDate() - Math.max(0, Math.min(daysAgo, 14));
+  const midnightVnUtcMs = Date.UTC(y, m, d, 0, 0, 0) - VN_OFFSET_SEC * 1000;
+  return Math.floor(midnightVnUtcMs / 1000);
+}
+
+function mapShopeeStatus(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  const STATUS_MAP = {
+    UNPAID: 'Chưa thanh toán',
+    READY_TO_SHIP: 'Chờ lấy hàng',
+    PROCESSED: 'Chờ lấy hàng',
+    RETRY_SHIP: 'Chờ lấy hàng',
+    SHIPPED: 'Đang giao',
+    TO_CONFIRM_RECEIVE: 'Đã giao',
+    COMPLETED: 'Hoàn thành',
+    IN_CANCEL: 'Đang yêu cầu hủy',
+    CANCELLED: 'Đã hủy',
+    TO_RETURN: 'Hoàn trả'
+  };
+  return STATUS_MAP[s] || (s || 'Đang giao');
+}
+
+async function syncOrdersAndFees(shopSlot, days = 7) {
+  const existingDb = await storage.readDb();
+  const existingRecMap = new Map((existingDb.records || []).map(r => [`${r.shop_id}_${r.date}`, r]));
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const fromSec = startOfVnDaySec(Math.min(days, 14)); // Full VN days, within Shopee 15-day window
+  const orderSnSet = new Set();
+  for (const rangeField of ['create_time', 'update_time']) {
+    let cursor = '';
+    for (let page = 0; page < 20; page++) {
+      const resp = await shopGet(shopSlot, '/api/v2/order/get_order_list', {
+        time_range_field: rangeField,
+        time_from: String(fromSec),
+        time_to: String(nowSec),
+        page_size: '100',
+        ...(cursor ? { cursor } : {})
+      });
+      for (const o of resp.order_list || []) {
+        if (o && o.order_sn) orderSnSet.add(o.order_sn);
+      }
+      if (!resp.more || !resp.next_cursor) break;
+      cursor = resp.next_cursor;
+    }
+  }
+  const orderSns = Array.from(orderSnSet);
+
+  const orders = [];
+  const dailyMap = {};
+
+  for (let i = 0; i < orderSns.length; i += 50) {
+    const chunk = orderSns.slice(i, i + 50);
+    const det = await shopGet(shopSlot, '/api/v2/order/get_order_detail', {
+      order_sn_list: chunk.join(','),
+      response_optional_fields: 'buyer_username,item_list,total_amount,payment_method,cancel_reason,order_status'
+    });
+    for (const o of det.order_list || []) {
+      const items = (o.item_list || []).map(it => {
+        const qty = Number(it.model_quantity_purchased) || 1;
+        const unitPrice = Number(it.model_discounted_price) || Number(it.model_original_price) || 0;
+        return {
+          sku_id: String(it.model_id || it.item_id || ''),
+          product: it.item_name || 'Sản phẩm Shopee',
+          variant: it.model_name || '',
+          qty,
+          gmv: Math.round(unitPrice * qty)
+        };
+      });
+      const totalQty = items.reduce((s, it) => s + it.qty, 0) || 1;
+      const itemsGmv = items.reduce((s, it) => s + it.gmv, 0);
+
+      let fixedFee = 0, serviceFee = 0, payFee = 0;
+      let orderGmv = itemsGmv > 0 ? itemsGmv : (Number(o.total_amount) || 0);
+      try {
+        const esc = await shopGet(shopSlot, '/api/v2/payment/get_escrow_detail', { order_sn: o.order_sn });
+        const inc = esc.order_income || {};
+        // Shopee Seller Centre GMV = merchandise value after seller discount (before platform voucher/coins & excluding shipping)
+        const escrowGoodsGmv = Number(inc.order_discounted_price) || Number(inc.cost_of_goods_sold) || 0;
+        if (escrowGoodsGmv > 0) orderGmv = escrowGoodsGmv;
+        if (items.length > 0 && itemsGmv > 0 && Math.abs(orderGmv - itemsGmv) > 1) {
+          const ratio = orderGmv / itemsGmv;
+          items.forEach(it => { it.gmv = Math.round(it.gmv * ratio); });
+        }
+        fixedFee = Number(inc.commission_fee) || 0;
+        serviceFee = Number(inc.service_fee) || 0;
+        payFee = Number(inc.seller_transaction_fee) || 0;
+      } catch (_e) {}
+
+      const { dateStr, timeStr } = toVnDateTime(o.create_time || nowSec);
+      const status = mapShopeeStatus(o.order_status);
+
+      orders.push({
+        order_id: o.order_sn,
+        shop_id: shopSlot,
+        time: timeStr,
+        customer: o.buyer_username || 'Khách Shopee',
+        sku_id: items[0]?.sku_id || '-',
+        product: items[0]?.product || 'Sản phẩm Shopee',
+        qty: totalQty,
+        items,
+        source: o.payment_method || 'Shopee API',
+        status,
+        cancel_reason: o.cancel_reason || '',
+        gmv: Math.round(orderGmv),
+        discount: 0,
+        fixed_fee: Math.round(fixedFee),
+        pay_fee: Math.round(payFee),
+        service_fee: Math.round(serviceFee),
+        aff_fee: 0
+      });
+
+      if (!dailyMap[dateStr]) {
+        const prev = existingRecMap.get(`${shopSlot}_${dateStr}`);
+        dailyMap[dateStr] = {
+          id: `${shopSlot}_${dateStr}`, shop_id: shopSlot, date: dateStr,
+          gmv: 0, fixed_fee: 0, pay_fee: 0, service_fee: 0, platform_fee: 0,
+          affiliate_commission: prev ? Number(prev.affiliate_commission) || 0 : 0,
+          ad_spend: prev ? Number(prev.ad_spend) || 0 : 0,
+          ad_revenue: prev ? Number(prev.ad_revenue) || 0 : 0,
+          orders_completed: 0, orders_cancelled_returned: 0, units_sold: 0,
+          impressions: prev ? Number(prev.impressions) || 0 : 0,
+          clicks: prev ? Number(prev.clicks) || 0 : 0,
+          sessions: prev ? Number(prev.sessions) || 0 : 0,
+          unique_visitors: prev ? Number(prev.unique_visitors) || 0 : 0,
+          repeat_buyers: prev ? Number(prev.repeat_buyers) || 0 : 0,
+          sla_on_time_rate: 100
+        };
+      }
+      const d = dailyMap[dateStr];
+      if (status === 'Đã hủy' || status === 'Hoàn trả') {
+        d.orders_cancelled_returned += 1;
+      } else if (status !== 'Chưa thanh toán') {
+        d.orders_completed += 1;
+        d.gmv += Math.round(orderGmv);
+        d.fixed_fee += Math.round(fixedFee);
+        d.pay_fee += Math.round(payFee);
+        d.service_fee += Math.round(serviceFee);
+        d.platform_fee = d.fixed_fee + d.pay_fee + d.service_fee;
+        d.units_sold += totalQty;
+      }
+    }
+  }
+
+  return { orders, records: Object.values(dailyMap) };
+}
+
+async function syncProducts(shopSlot) {
+  const existingDb = await storage.readDb();
+  const shopExisting = (existingDb.skus || []).filter(s => s.shop_id === shopSlot);
+  const bySkuId = new Map(shopExisting.map(s => [String(s.sku_id), s]));
+  const byProdId = new Map();
+  for (const s of shopExisting) {
+    const pid = String(s.product_id || '');
+    if (!pid) continue;
+    if (!byProdId.has(pid)) byProdId.set(pid, []);
+    byProdId.get(pid).push(s);
+  }
+
+  const itemIds = [];
+  let offset = 0;
+  for (let p = 0; p < 10; p++) {
+    const listResp = await shopGet(shopSlot, '/api/v2/product/get_item_list', {
+      offset: String(offset), page_size: '100', item_status: 'NORMAL'
+    });
+    const batch = (listResp.item || []).map(x => x.item_id);
+    itemIds.push(...batch);
+    if (!listResp.has_next_page || batch.length === 0) break;
+    offset = listResp.next_offset || (offset + batch.length);
+  }
+  if (!itemIds.length) return [];
+
+  const skus = [];
+  for (let i = 0; i < itemIds.length; i += 50) {
+    const infoResp = await shopGet(shopSlot, '/api/v2/product/get_item_base_info', {
+      item_id_list: itemIds.slice(i, i + 50).join(',')
+    });
+    for (const it of infoResp.item_list || []) {
+      const pid = String(it.item_id);
+      const itemName = it.item_name || 'Sản phẩm Shopee';
+      const existingForPid = byProdId.get(pid) || [];
+
+      if (it.has_model) {
+        try {
+          const mResp = await shopGet(shopSlot, '/api/v2/product/get_model_list', { item_id: pid });
+          const tiers = mResp.tier_variation || [];
+          const models = mResp.model || [];
+          if (models.length > 0) {
+            for (const m of models) {
+              const mid = String(m.model_id);
+              const tierIdx = Array.isArray(m.tier_index) ? m.tier_index : [];
+              const variant = tierIdx.map((ti, idx) => tiers[idx]?.option_list?.[ti]?.option || '').filter(Boolean).join(', ');
+              const prev = bySkuId.get(mid) || existingForPid.find(s => String(s.model_id) === mid || (variant && s.variant === variant));
+              skus.push({
+                sku_id: prev ? String(prev.sku_id) : mid,
+                product_id: pid,
+                model_id: mid,
+                seller_sku: m.model_sku || prev?.seller_sku || '',
+                name: itemName,
+                variant: variant || prev?.variant || '',
+                shop_id: shopSlot,
+                price: Math.round(Number(m.price_info?.[0]?.current_price) || Number(prev?.price) || 0),
+                master_id: prev?.master_id || '',
+                pack_qty: prev?.pack_qty || 1,
+                note: prev?.note || ''
+              });
+            }
+            continue;
+          }
+        } catch (_e) {}
+      }
+
+      // Single-variant product: reuse existing mapped row for this product_id so we never create unmapped duplicates
+      const prev = bySkuId.get(pid) || (existingForPid.length === 1 ? existingForPid[0] : existingForPid.find(s => s.master_id)) || null;
+      skus.push({
+        sku_id: prev ? String(prev.sku_id) : pid,
+        product_id: pid,
+        model_id: prev?.model_id || '',
+        seller_sku: it.item_sku || prev?.seller_sku || '',
+        name: itemName,
+        variant: prev?.variant || '',
+        shop_id: shopSlot,
+        price: Math.round(Number(it.price_info?.[0]?.current_price) || Number(prev?.price) || 0),
+        master_id: prev?.master_id || '',
+        pack_qty: prev?.pack_qty || 1,
+        note: prev?.note || ''
+      });
+    }
+  }
+  return skus;
+}
+
+async function syncAdsPerformance(shopSlot, days = 7) {
+  const end = new Date();
+  const start = new Date(Date.now() - days * 86400000);
+  const fmt = (d) => `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+  try {
+    const resp = await shopGet(shopSlot, '/api/v2/ads/get_all_cpc_ads_daily_performance', {
+      start_date: fmt(start),
+      end_date: fmt(end)
+    });
+    const rows = Array.isArray(resp) ? resp : (resp.list || []);
+    return rows.map((r, i) => {
+      const p = String(r.date || '').split('-');
+      const ymd = p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : new Date().toISOString().slice(0, 10);
+      return {
+        id: `ads_api_${shopSlot}_${ymd}_${i}`,
+        date: ymd,
+        shop_id: shopSlot,
+        channel: 'Shopee Ads',
+        campaign: 'Tổng Shopee Ads theo ngày (API)',
+        impressions: Math.round(Number(r.impression) || 0),
+        clicks: Math.round(Number(r.clicks) || 0),
+        conversions: Math.round(Number(r.broad_order) || 0),
+        sold_units: Math.round(Number(r.broad_item_sold) || 0),
+        spend: Math.round(Number(r.expense) || 0),
+        revenue: Math.round(Number(r.broad_gmv) || 0),
+        direct_revenue: Math.round(Number(r.direct_gmv) || 0),
+        note: 'Đồng bộ tự động Shopee Ads API'
+      };
+    });
+  } catch (_e) {
+    return [];
+  }
+}
+
+async function syncDailyMetrics(days = 7, shopSlot = 'shopee_api') {
+  const { orders, records } = await syncOrdersAndFees(shopSlot, days);
+  const skus = await syncProducts(shopSlot).catch(() => []);
+  const marketingLogs = await syncAdsPerformance(shopSlot, days).catch(() => []);
+  await storage.syncFullState({ orders, records, skus, marketingLogs });
+  return {
+    ordersCount: orders.length,
+    daysCount: records.length,
+    productsCount: skus.length,
+    adsCount: marketingLogs.length
+  };
+}
+
+
+function verifyPushSignature(fullUrl, rawBody, authHeader) {
+  const partnerKey = process.env.SHOPEE_PARTNER_KEY || '';
+  if (!partnerKey || !authHeader) return true; // allow unsigned test pings if key/header omitted
+  const base = `${fullUrl}|${rawBody || ''}`;
+  const expected = crypto.createHmac('sha256', partnerKey).update(base).digest('hex');
+  return String(authHeader).trim().toLowerCase() === expected.toLowerCase();
+}
+
+async function resolveSlotByExternalShopId(externalShopId) {
+  const ext = String(externalShopId || '');
+  const db = await storage.readDb();
+  for (const slot of ['shopee_api', 'shopee_manual']) {
+    if (db.tokens?.[slot]?.shop_id && String(db.tokens[slot].shop_id) === ext) return slot;
+  }
+  if (ext === '760725242') return 'shopee_manual';
+  return 'shopee_api';
+}
+
+async function syncSingleOrderBySn(externalShopId, orderSn) {
+  if (!orderSn) return { skipped: true };
+  const shopSlot = await resolveSlotByExternalShopId(externalShopId);
+  const tok = await storage.getToken(shopSlot);
+  if (!tok || !tok.access_token) return { skipped: true, reason: `Chưa có token cho ${shopSlot}` };
+
+  const det = await shopGet(shopSlot, '/api/v2/order/get_order_detail', {
+    order_sn_list: String(orderSn),
+    response_optional_fields: 'buyer_username,item_list,total_amount,payment_method,cancel_reason,order_status'
+  });
+  const o = (det.order_list || [])[0];
+  if (!o) return { skipped: true, reason: 'Không tìm thấy đơn trên Shopee' };
+
+  const items = (o.item_list || []).map(it => {
+    const qty = Number(it.model_quantity_purchased) || 1;
+    const unitPrice = Number(it.model_discounted_price) || Number(it.model_original_price) || 0;
+    return {
+      sku_id: String(it.model_id || it.item_id || ''),
+      product: it.item_name || 'Sản phẩm Shopee',
+      variant: it.model_name || '',
+      qty,
+      gmv: Math.round(unitPrice * qty)
+    };
+  });
+  const totalQty = items.reduce((s, it) => s + it.qty, 0) || 1;
+  const itemsGmv = items.reduce((s, it) => s + it.gmv, 0);
+
+  let fixedFee = 0, serviceFee = 0, payFee = 0;
+  let orderGmv = itemsGmv > 0 ? itemsGmv : (Number(o.total_amount) || 0);
+  try {
+    const esc = await shopGet(shopSlot, '/api/v2/payment/get_escrow_detail', { order_sn: o.order_sn });
+    const inc = esc.order_income || {};
+    const escrowGoodsGmv = Number(inc.order_discounted_price) || Number(inc.cost_of_goods_sold) || 0;
+    if (escrowGoodsGmv > 0) orderGmv = escrowGoodsGmv;
+    if (items.length > 0 && itemsGmv > 0 && Math.abs(orderGmv - itemsGmv) > 1) {
+      const ratio = orderGmv / itemsGmv;
+      items.forEach(it => { it.gmv = Math.round(it.gmv * ratio); });
+    }
+    fixedFee = Number(inc.commission_fee) || 0;
+    serviceFee = Number(inc.service_fee) || 0;
+    payFee = Number(inc.seller_transaction_fee) || 0;
+  } catch (_e) {}
+
+  const { dateStr, timeStr } = toVnDateTime(o.create_time || Math.floor(Date.now() / 1000));
+  const status = mapShopeeStatus(o.order_status);
+
+  const orderObj = {
+    order_id: o.order_sn,
+    shop_id: shopSlot,
+    time: timeStr,
+    customer: o.buyer_username || 'Khách Shopee',
+    sku_id: items[0]?.sku_id || '-',
+    product: items[0]?.product || 'Sản phẩm Shopee',
+    qty: totalQty,
+    items,
+    source: o.payment_method || 'Shopee API',
+    status,
+    cancel_reason: o.cancel_reason || '',
+    gmv: Math.round(orderGmv),
+    discount: 0,
+    fixed_fee: Math.round(fixedFee),
+    pay_fee: Math.round(payFee),
+    service_fee: Math.round(serviceFee),
+    aff_fee: 0
+  };
+
+  // Upsert the single order first
+  await storage.syncFullState({ orders: [orderObj] });
+
+  // Recompute that single date's daily_record accurately from all stored orders on that date
+  const db = await storage.readDb();
+  const prev = (db.records || []).find(r => r.shop_id === shopSlot && r.date === dateStr);
+  const dayOrders = (db.orders || []).filter(x => x.shop_id === shopSlot && String(x.time || '').slice(0, 10) === dateStr);
+  const rec = {
+    id: `${shopSlot}_${dateStr}`,
+    shop_id: shopSlot,
+    date: dateStr,
+    gmv: 0, fixed_fee: 0, pay_fee: 0, service_fee: 0, platform_fee: 0,
+    affiliate_commission: prev ? Number(prev.affiliate_commission) || 0 : 0,
+    ad_spend: prev ? Number(prev.ad_spend) || 0 : 0,
+    ad_revenue: prev ? Number(prev.ad_revenue) || 0 : 0,
+    orders_completed: 0, orders_cancelled_returned: 0, units_sold: 0,
+    impressions: prev ? Number(prev.impressions) || 0 : 0,
+    clicks: prev ? Number(prev.clicks) || 0 : 0,
+    sessions: prev ? Number(prev.sessions) || 0 : 0,
+    unique_visitors: prev ? Number(prev.unique_visitors) || 0 : 0,
+    repeat_buyers: prev ? Number(prev.repeat_buyers) || 0 : 0,
+    sla_on_time_rate: 100
+  };
+  for (const ord of dayOrders) {
+    if (ord.status === 'Đã hủy' || ord.status === 'Hoàn trả') {
+      rec.orders_cancelled_returned += 1;
+    } else if (ord.status !== 'Chưa thanh toán') {
+      rec.orders_completed += 1;
+      rec.gmv += Math.round(Number(ord.gmv) || 0);
+      rec.fixed_fee += Math.round(Number(ord.fixed_fee) || 0);
+      rec.pay_fee += Math.round(Number(ord.pay_fee) || 0);
+      rec.service_fee += Math.round(Number(ord.service_fee) || 0);
+      rec.units_sold += Number(ord.qty) || 1;
+    }
+  }
+  rec.platform_fee = rec.fixed_fee + rec.pay_fee + rec.service_fee;
+  await storage.syncFullState({ records: [rec] });
+
+  return { ok: true, shop_id: shopSlot, order_id: o.order_sn, status, date: dateStr, gmv: orderObj.gmv };
+}
+
+module.exports = {
+  getAuthUrl,
+  exchangeCodeForToken,
+  refreshAccessToken,
+  syncDailyMetrics,
+  verifyPushSignature,
+  syncSingleOrderBySn
+};
+
