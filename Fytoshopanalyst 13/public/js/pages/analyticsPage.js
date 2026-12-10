@@ -59,7 +59,7 @@ window.OmniPages.analytics = {
     const rd = new FileReader();
     rd.onload = (ev) => {
       try {
-        const days = window.OmniImporters.importStatsXlsx(ev.target.result, shopId);
+        const days = window.OmniImporters.importStatsXlsx(ev.target.result, shopId, file.name);
         Store.showToast(`Đã nạp chính xác ${days} ngày cho ${Store.SHOPS[shopId].name}!`);
         window.OmniApp.renderCurrentPage();
       } catch (err) {
