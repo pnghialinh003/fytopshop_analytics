@@ -346,6 +346,23 @@ async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
   return { orders, records: Object.values(rebuiltRecords) };
 }
 
+function detectPackQty(name, variant) {
+  const text = String(`${name || ''} ${variant || ''}`).normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const mCombo = text.match(/comb[o]?\s*(\d+)/);
+  if (mCombo) return Math.max(1, Math.min(99, parseInt(mCombo[1], 10) || 1));
+  const mUnit = text.match(/(?:^|[\s\[\(])(\d+)\s*(?:lọ|hộp|chai|tuýp|gói|túi|set|sản phẩm)\b/);
+  if (mUnit) {
+    const n = parseInt(mUnit[1], 10);
+    if (n >= 2 && n <= 20) return n;
+  }
+  const mMult = text.match(/(?:^|[\s\[\(])[x×]\s*(\d+)\b/);
+  if (mMult) {
+    const n = parseInt(mMult[1], 10);
+    if (n >= 2 && n <= 20) return n;
+  }
+  return 1;
+}
+
 async function syncProducts(shopSlot) {
   const existingDb = await storage.readDb();
   const shopExisting = (existingDb.skus || []).filter(s => s.shop_id === shopSlot);
@@ -402,7 +419,7 @@ async function syncProducts(shopSlot) {
                 shop_id: shopSlot,
                 price: Math.round(Number(m.price_info?.[0]?.current_price) || Number(prev?.price) || 0),
                 master_id: prev?.master_id || '',
-                pack_qty: prev?.pack_qty || 1,
+                pack_qty: prev?.pack_qty || detectPackQty(itemName, variant),
                 note: prev?.note || ''
               });
             }
@@ -423,7 +440,7 @@ async function syncProducts(shopSlot) {
         shop_id: shopSlot,
         price: Math.round(Number(it.price_info?.[0]?.current_price) || Number(prev?.price) || 0),
         master_id: prev?.master_id || '',
-        pack_qty: prev?.pack_qty || 1,
+        pack_qty: prev?.pack_qty || detectPackQty(itemName, prev?.variant || ''),
         note: prev?.note || ''
       });
     }

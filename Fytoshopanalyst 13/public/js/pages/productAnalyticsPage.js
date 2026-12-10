@@ -47,7 +47,8 @@ window.OmniPages.product_analytics = {
         unmappedLines++;
         return;
       }
-      const pack = Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1));
+      const skuPack = Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1));
+      const pack = skuPack > 1 ? skuPack : Store.detectPackQty(prodName, variantName);
       const eqQty = rawQty * pack;
       const rec = map[masterId];
       rec.shopsSet.add(o.shop_id);
