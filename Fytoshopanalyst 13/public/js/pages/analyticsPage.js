@@ -69,16 +69,27 @@ window.OmniPages.analytics = {
     rd.readAsArrayBuffer(file);
   },
 
+  getExcelAnalyticsRecords() {
+    const Store = window.OmniStore;
+    const map = Store.state.data.channelSummary || {};
+    return Store.getFilteredRecords().filter(r => {
+      if (!r || !r.shop_id || !r.date) return false;
+      if (map[`${r.shop_id}__${r.date}`]) return true;
+      if (r.ch_estimated === false) return true;
+      return (Number(r.impressions) || 0) > 0 || (Number(r.clicks) || 0) > 0 || (Number(r.sessions) || 0) > 0;
+    });
+  },
+
   render(root) {
     const Store = window.OmniStore;
     const sub = Store.state.subTabs.analytics || 'funnel';
-    const recs = Store.getFilteredRecords();
+    const recs = this.getExcelAnalyticsRecords();
 
     root.innerHTML = `
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Phân tích Bán hàng</h1>
-          <p class="text-xs text-slate-500">Tổng hợp chính xác theo từng ngày từ file Phân tích · ${recs.length} dòng ngày</p>
+          <p class="text-xs text-slate-500">Chỉ dùng dữ liệu từ file Excel Phân tích bạn nạp vào (không lấy từ API) · ${recs.length} dòng ngày</p>
         </div>
         <div class="inline-flex bg-slate-200/70 p-1 rounded-xl self-start" id="an-subtabs">
           <button type="button" data-sub="funnel" class="subtab-btn ${sub === 'funnel' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Phễu &amp; Lưu lượng</button>
@@ -159,7 +170,6 @@ window.OmniPages.analytics = {
     const Store = window.OmniStore;
     const map = Store.state.data.channelSummary || {};
     const allRecs = Store.state.data.records || [];
-    const allOrders = Store.state.data.orders || [];
 
     const enumerateDays = (sYmd, eYmd) => {
       const out = [];
@@ -188,19 +198,6 @@ window.OmniPages.analytics = {
       const recByDate = new Map();
       for (const r of allRecs) {
         if (r.shop_id === sid && r.date >= winStart && r.date <= winEnd) recByDate.set(r.date, r);
-      }
-
-      // Gom đơn TikTok theo ngày phòng trường hợp ngày đó chưa nạp Shop_Performance.xlsx
-      const ttOrdersByDate = new Map();
-      if (sid === 'tiktok_api') {
-        for (const o of allOrders) {
-          if (o.shop_id !== 'tiktok_api') continue;
-          if (o.status === 'Đã hủy' || o.status === 'Hoàn trả' || o.status === 'Chưa thanh toán') continue;
-          const d = String(o.time || '').slice(0, 10);
-          if (!d || d < winStart || d > winEnd) continue;
-          if (!ttOrdersByDate.has(d)) ttOrdersByDate.set(d, []);
-          ttOrdersByDate.get(d).push(o);
-        }
       }
 
       const missingMonths = new Set();
@@ -238,26 +235,6 @@ window.OmniPages.analytics = {
           sum.video_seller += vSel;
           coverage[sid].exactDays += 1;
           usedExactDaily = true;
-          foundAnyDayForShop = true;
-        } else if (sid === 'tiktok_api' && ttOrdersByDate.has(ymd)) {
-          for (const o of ttOrdersByDate.get(ymd)) {
-            const g = Number(o.gmv) || 0;
-            const src = String(o.source || '').toLowerCase();
-            if (o.creator || src.includes('affiliate') || src.includes('liên kết')) {
-              sum.affiliate += g;
-              sum.video_aff += g;
-            } else if (/\blive(stream)?\b/.test(src) && !src.includes('delivery')) {
-              sum.live += g;
-              sum.live_seller += g;
-            } else if (/\bvideo\b/.test(src)) {
-              sum.video += g;
-              sum.video_seller += g;
-            } else {
-              sum.product_card += g;
-            }
-          }
-          coverage[sid].orderDays += 1;
-          usedOrderSource = true;
           foundAnyDayForShop = true;
         } else {
           missingMonths.add(ymd.slice(0, 7));
@@ -307,7 +284,6 @@ window.OmniPages.analytics = {
 
     const noteParts = [];
     if (usedExactDaily) noteParts.push('dữ liệu gốc từng ngày từ file Phân tích');
-    if (usedOrderSource) noteParts.push('nguồn đơn TikTok Shop cho ngày chưa nạp file');
     if (usedMonthly) noteParts.push('dữ liệu tổng tháng cũ');
 
     // Badge trạng thái dữ liệu của từng shop trong kỳ đang xem
@@ -316,9 +292,6 @@ window.OmniPages.analytics = {
       const c = coverage[sid];
       if (c.exactDays > 0) {
         return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${meta.name}: ${c.exactDays} ngày chuẩn</span>`;
-      }
-      if (c.orderDays > 0) {
-        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>${meta.name}: ${c.orderDays} ngày từ đơn API</span>`;
       }
       if (c.monthlyFallback) {
         return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">${meta.name}: tổng tháng cũ</span>`;
