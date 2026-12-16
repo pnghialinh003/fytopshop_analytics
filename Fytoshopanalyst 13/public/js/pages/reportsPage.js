@@ -264,21 +264,30 @@ window.OmniPages.reports = (function () {
           ? o.items
           : [{ sku_id: o.sku_id, product: o.product || 'Sản phẩm', variant: '', qty: o.qty || 1, gmv: o.gmv || 0 }];
 
-        const itemsGmvSum = items.reduce((s, it) => s + (Number(it.gmv) || 0), 0);
-        const orderGmv = Number(o.gmv) || 0;
-        const seenMasters = new Set();
-
+        // Chỉ tính các dòng đã gắn Sản phẩm chính (tự ẩn hàng tặng & sản phẩm chưa gắn, đồng thời dồn đủ 100% GMV đơn về SP chính)
+        const mappedItems = [];
         for (const it of items) {
           const matchedSku = Store.findMatchingSku ? Store.findMatchingSku(o.shop_id, it.sku_id, it.product, it.variant) : null;
           const mid = matchedSku?.master_id ? String(matchedSku.master_id) : '';
           const master = mid ? masterMap.get(mid) : null;
-          const bKey = master ? `M_${master.id}` : `U_${(it.product || 'Chưa liên kết').slice(0, 60)}`;
-          const bLabel = master ? `${master.code ? `[${master.code}] ` : ''}${master.name}` : `(Chưa gắn SP chính) ${it.product || '-'}`;
+          if (!master) continue;
+          mappedItems.push({ it, matchedSku, master });
+        }
+        if (mappedItems.length === 0) continue;
+
+        const mappedGmvSum = mappedItems.reduce((s, x) => s + (Number(x.it.gmv) || 0), 0);
+        const orderGmv = Number(o.gmv) || 0;
+        const seenMasters = new Set();
+
+        for (const { it, matchedSku, master } of mappedItems) {
+          const bKey = `M_${master.id}`;
+          const bLabel = `${master.code ? `[${master.code}] ` : ''}${master.name}`;
           const b = getBucket(bKey, bLabel);
 
-          const pack = matchedSku ? Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1)) : 1;
+          const skuPack = Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1));
+          const pack = skuPack > 1 ? skuPack : (Store.detectPackQty ? Store.detectPackQty(it.product, it.variant) : 1);
           const eqQty = (Number(it.qty) || 1) * pack;
-          const share = itemsGmvSum > 0 ? (Number(it.gmv) || 0) / itemsGmvSum : (1 / items.length);
+          const share = mappedGmvSum > 0 ? (Number(it.gmv) || 0) / mappedGmvSum : (1 / mappedItems.length);
           const lineGmv = Math.round(orderGmv * share);
 
           if (!seenMasters.has(bKey)) {
