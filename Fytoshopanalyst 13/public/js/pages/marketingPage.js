@@ -13,11 +13,25 @@ window.OmniPages.marketing = {
     const sf = Store.state.filters.shop;
     const win = Store.getActiveTimeWindow();
     const logs = Store.state.data.marketingLogs || [];
-    return logs.filter(l => {
+    const apiBest = new Map();
+    const out = [];
+    for (const l of logs) {
+      if (!l) continue;
       const inTime = !l.date || (l.date >= win.start && l.date <= win.end);
       const inShop = sf === 'all' || l.shop_id === sf;
-      return inTime && inShop;
-    });
+      if (!inTime || !inShop) continue;
+      const isApiDaily = String(l.id || '').startsWith('ads_api_') || String(l.campaign || '') === 'Tổng Shopee Ads theo ngày (API)';
+      if (isApiDaily && l.shop_id && l.date) {
+        const k = `${l.shop_id}_${l.date}`;
+        const prev = apiBest.get(k);
+        const curScore = (Number(l.spend) || 0) + (Number(l.revenue) || 0) * 0.001;
+        const prevScore = prev ? ((Number(prev.spend) || 0) + (Number(prev.revenue) || 0) * 0.001) : -1;
+        if (!prev || curScore > prevScore) apiBest.set(k, l);
+      } else {
+        out.push(l);
+      }
+    }
+    return [...apiBest.values(), ...out];
   },
 
   render(root) {

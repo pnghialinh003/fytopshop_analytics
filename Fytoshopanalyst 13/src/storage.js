@@ -171,7 +171,29 @@ async function readDb() {
     orders,
     records: recData || [],
     channelSummary,
-    marketingLogs: Array.isArray(mktData) ? mktData : []
+    marketingLogs: (() => {
+      const raw = Array.isArray(mktData) ? mktData : [];
+      const apiBest = new Map();
+      const others = [];
+      for (const l of raw) {
+        if (!l) continue;
+        const isApiDaily = String(l.id || '').startsWith('ads_api_') || String(l.campaign || '') === 'Tổng Shopee Ads theo ngày (API)';
+        if (isApiDaily && l.shop_id && l.date) {
+          const k = `${l.shop_id}_${l.date}`;
+          const prev = apiBest.get(k);
+          const curScore = (Number(l.spend) || 0) + (Number(l.revenue) || 0) * 0.001;
+          const prevScore = prev ? ((Number(prev.spend) || 0) + (Number(prev.revenue) || 0) * 0.001) : -1;
+          const curUpd = String(l.updated_at || '');
+          const prevUpd = prev ? String(prev.updated_at || '') : '';
+          if (!prev || curScore > prevScore || (curScore === prevScore && curUpd >= prevUpd)) {
+            apiBest.set(k, { ...l, id: `ads_api_${l.shop_id}_${l.date}` });
+          }
+        } else {
+          others.push(l);
+        }
+      }
+      return [...apiBest.values(), ...others].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    })()
   };
 }
 

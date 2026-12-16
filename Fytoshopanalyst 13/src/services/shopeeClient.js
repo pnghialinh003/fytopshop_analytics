@@ -461,7 +461,7 @@ async function syncAdsPerformance(shopSlot, days = 7, options = {}) {
       const p = String(r.date || '').split('-');
       const ymd = p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : new Date().toISOString().slice(0, 10);
       return {
-        id: `ads_api_${shopSlot}_${ymd}_${i}`,
+        id: `ads_api_${shopSlot}_${ymd}`,
         date: ymd,
         shop_id: shopSlot,
         channel: 'Shopee Ads',
