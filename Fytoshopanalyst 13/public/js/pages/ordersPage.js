@@ -172,7 +172,7 @@ window.OmniPages.orders = {
                 const fees = (o.fixed_fee || 0) + (o.pay_fee || 0) + (o.service_fee || 0) + (o.aff_fee || 0);
                 const isLost = o.status === 'Đã hủy' || o.status === 'Hoàn trả';
                 const ordGmv = this.getOrderGmv(o);
-                const settle = isLost ? -fees : Math.max(0, ordGmv - fees);
+                const settle = isLost ? -fees : (ordGmv - fees);
                 const ttSettled = o.shop_id === 'tiktok_api' && fees > 0;
                 const badge = o.status === 'Hoàn thành' ? 'bg-emerald-100 text-emerald-700' : o.status === 'Đã giao' ? 'bg-teal-100 text-teal-700' : o.status === 'Đang giao' ? 'bg-blue-100 text-blue-700' : o.status === 'Chờ lấy hàng' ? 'bg-amber-100 text-amber-700' : o.status === 'Chưa thanh toán' || o.status === 'Đang yêu cầu hủy' ? 'bg-slate-200 text-slate-700' : 'bg-rose-100 text-rose-700';
                 return `
@@ -239,7 +239,7 @@ window.OmniPages.orders = {
     const meta = Store.SHOPS[o.shop_id] || Store.SHOPS.shopee_manual;
     const fees = (o.fixed_fee || 0) + (o.pay_fee || 0) + (o.service_fee || 0) + (o.aff_fee || 0);
     const isLost = o.status === 'Đã hủy' || o.status === 'Hoàn trả';
-    const settle = isLost ? -fees : Math.max(0, o.gmv - fees);
+    const settle = isLost ? -fees : (this.getOrderGmv(o) - fees);
     const items = (Array.isArray(o.items) && o.items.length > 0)
       ? o.items
       : [{ sku_id: o.sku_id || '-', product: o.product || 'Sản phẩm', variant: o.variant || '', qty: o.qty || 1, gmv: o.gmv || 0 }];
