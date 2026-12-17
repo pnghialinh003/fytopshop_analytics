@@ -77,7 +77,14 @@ window.OmniStore = (function () {
           channelSummary: data.channelSummary || {},
           marketingLogs: data.marketingLogs || []
         })
-      }).catch(() => {});
+      }).then(async (res) => {
+        if (!res.ok) {
+          const j = await res.json().catch(() => ({}));
+          showToast(`Lỗi lưu lên Cloud: ${j.error || res.status}`, 'error');
+        }
+      }).catch(() => {
+        showToast('Không kết nối được server để lưu dữ liệu lên Cloud.', 'error');
+      });
     }, 700);
   }
 

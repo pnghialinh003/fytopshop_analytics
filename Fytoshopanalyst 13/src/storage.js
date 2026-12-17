@@ -139,7 +139,7 @@ async function readDb() {
   const splitRows = [];
   for (const c of chanData || []) {
     const pLabel = c.period_label || 'latest';
-    if (String(c.shop_id || '').endsWith('_split')) {
+    if (String(c.shop_id || '').endsWith('_split') || String(pLabel).endsWith('__split')) {
       splitRows.push(c);
       continue;
     }
@@ -154,7 +154,7 @@ async function readDb() {
   }
   for (const s of splitRows) {
     const baseShop = String(s.shop_id).replace(/_split$/, '');
-    const pLabel = s.period_label || 'latest';
+    const pLabel = String(s.period_label || 'latest').replace(/__split$/, '') || 'latest';
     const key = pLabel === 'latest' ? baseShop : `${baseShop}__${pLabel}`;
     if (channelSummary[key]) {
       channelSummary[key].live_aff = Number(s.live) || 0;
@@ -402,11 +402,11 @@ async function syncFullState(payload) {
         updated_at: now
       });
       if (v.live_aff !== undefined || v.live_seller !== undefined || v.video_aff !== undefined || v.video_seller !== undefined) {
-        const splitShop = `${shopId}_split`;
+        // Giữ shop_id hợp lệ theo khóa ngoại shops(shop_id), đánh dấu split ở id & period_label
         chanRows.push({
-          id: `${splitShop}_${periodLabel}`,
-          shop_id: splitShop,
-          period_label: periodLabel,
+          id: `${shopId}_split_${periodLabel}`,
+          shop_id: shopId,
+          period_label: `${periodLabel}__split`,
           live: Number(v.live_aff) || 0,
           video: Number(v.live_seller) || 0,
           affiliate: Number(v.video_aff) || 0,
