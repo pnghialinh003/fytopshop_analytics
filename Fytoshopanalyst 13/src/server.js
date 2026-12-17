@@ -223,6 +223,18 @@ app.post('/webhooks/tiktok', (req, res) => {
 
 // Dùng cho dịch vụ cron miễn phí (cron-job.org) gọi mỗi 10-15 phút để giữ Render thức & đồng bộ tự động
 
+
+app.get('/api/v1/tiktok/orders/:orderId/settlement', async (req, res) => {
+  try {
+    const orderId = String(req.params.orderId || '').trim();
+    if (!orderId) return res.status(400).json({ ok: false, error: 'Thiếu mã đơn hàng.' });
+    const detail = await tiktokClient.getOrderSettlementDetail(orderId);
+    return res.json({ ok: true, ...detail });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || 'Không lấy được dữ liệu quyết toán TikTok.' });
+  }
+});
+
 app.post('/api/v1/export/misa', async (req, res) => {
   try {
     const { startDate, endDate, shopIds, voucherDate, orders: clientOrders } = req.body || {};

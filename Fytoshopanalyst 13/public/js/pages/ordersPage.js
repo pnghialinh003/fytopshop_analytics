@@ -268,23 +268,114 @@ window.OmniPages.orders = {
             </div>
           </div>
 
-          <div class="divide-y divide-slate-100">
-            <div class="py-2 flex justify-between"><span>GMV đơn</span><span class="font-semibold">${Store.fmtFullVND(o.gmv)}</span></div>
-            ${o.shop_id === 'tiktok_api' ? `
-              <div class="py-2 flex justify-between"><span>Giảm giá của Shop</span><span class="text-rose-600">-${Store.fmtFullVND(o.seller_discount || o.discount || 0)}</span></div>
-              <div class="py-2 flex justify-between"><span>Trợ giá sàn TikTok</span><span class="text-violet-700">-${Store.fmtFullVND(o.platform_discount || 0)}</span></div>
-              <div class="py-2 flex justify-between"><span>Kênh phát sinh đơn</span><span class="font-semibold text-slate-800">${o.source || 'TikTok Shop'}</span></div>
-              ${o.creator ? `<div class="py-2 flex justify-between"><span>KOC / Nhà sáng tạo</span><span class="font-semibold text-brand-700">@${o.creator}</span></div>` : ''}
-            ` : `
+          ${o.shop_id === 'tiktok_api' ? `
+            <div id="tt-settlement-box" class="rounded-xl border border-slate-200 overflow-hidden">
+              <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <span class="font-bold text-slate-800">Phân tích quyết toán</span>
+                <span class="text-[11px] text-slate-400">Đang tải từ TikTok Shop...</span>
+              </div>
+              <div class="px-3 py-3 text-slate-500 text-center">Đang lấy chi tiết phí &amp; tiền quyết toán...</div>
+            </div>
+          ` : `
+            <div class="divide-y divide-slate-100">
+              <div class="py-2 flex justify-between"><span>GMV đơn</span><span class="font-semibold">${Store.fmtFullVND(o.gmv)}</span></div>
               <div class="py-2 flex justify-between"><span>Phí cố định sàn</span><span>-${Store.fmtFullVND(o.fixed_fee)}</span></div>
               <div class="py-2 flex justify-between"><span>Phí Dịch Vụ</span><span>-${Store.fmtFullVND(o.service_fee)}</span></div>
               <div class="py-2 flex justify-between"><span>Phí xử lý giao dịch</span><span>-${Store.fmtFullVND(o.pay_fee)}</span></div>
               <div class="py-2.5 flex justify-between font-bold text-sm text-emerald-700"><span>Tiền Quyết toán thực nhận</span><span>${Store.fmtFullVND(settle)}</span></div>
-            `}
-          </div>
+            </div>
+          `}
         </div>
       </div>
     `);
+
+    if (o.shop_id === 'tiktok_api') {
+      const box = document.getElementById('tt-settlement-box');
+      if (box) {
+        const fmtSigned = (n) => {
+          const v = Math.round(Number(n) || 0);
+          if (v === 0) return '0đ';
+          return v < 0 ? `-${Store.fmtFullVND(Math.abs(v))}` : Store.fmtFullVND(v);
+        };
+        fetch(`/api/v1/tiktok/orders/${encodeURIComponent(o.order_id)}/settlement`)
+          .then(r => r.json())
+          .then(res => {
+            if (!document.getElementById('tt-settlement-box')) return;
+            if (!res.ok) {
+              box.innerHTML = `
+                <div class="px-3 py-2 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
+                  <span class="font-bold text-slate-800">Phân tích quyết toán</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700">Không tải được</span>
+                </div>
+                <div class="p-3 space-y-2">
+                  <div class="text-[11px] text-rose-600">${res.error || 'Lỗi gọi API Tài chính TikTok Shop'}</div>
+                  <div class="pt-1 border-t border-slate-100 flex justify-between"><span>GMV đơn</span><span class="font-semibold">${Store.fmtFullVND(o.gmv)}</span></div>
+                  <div class="flex justify-between"><span>Giảm giá của Shop</span><span class="text-rose-600">-${Store.fmtFullVND(o.seller_discount || o.discount || 0)}</span></div>
+                </div>
+              `;
+              return;
+            }
+            if (!res.settled) {
+              box.innerHTML = `
+                <div class="px-3 py-2 bg-amber-50/70 border-b border-amber-100 flex items-center justify-between">
+                  <span class="font-bold text-slate-800">Phân tích quyết toán</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700">Chưa quyết toán</span>
+                </div>
+                <div class="p-3 space-y-1.5 divide-y divide-slate-100">
+                  <div class="pb-1.5 flex justify-between"><span>GMV đơn</span><span class="font-semibold">${Store.fmtFullVND(o.gmv)}</span></div>
+                  <div class="py-1.5 flex justify-between"><span>Giảm giá của Shop</span><span class="text-rose-600">-${Store.fmtFullVND(o.seller_discount || o.discount || 0)}</span></div>
+                  <div class="py-1.5 flex justify-between"><span>Trợ giá sàn TikTok</span><span class="text-violet-700">-${Store.fmtFullVND(o.platform_discount || 0)}</span></div>
+                  <div class="pt-1.5 text-[11px] text-slate-500">Đơn chưa chốt sao kê trên TikTok Shop nên chưa có số tiền quyết toán.</div>
+                </div>
+              `;
+              return;
+            }
+            const feeRows = (res.fee_items || []).map(f => `
+              <div class="px-3 py-1.5 flex justify-between text-slate-600">
+                <span class="pl-2">${f.label}</span>
+                <span class="${f.amount < 0 ? 'text-slate-800' : 'text-slate-600'}">${fmtSigned(f.amount)}</span>
+              </div>
+            `).join('');
+            box.innerHTML = `
+              <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-slate-900">Phân tích quyết toán</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700">Đã quyết toán</span>
+                </div>
+                ${res.statement_date ? `<span class="text-[11px] text-slate-500">Ngày QT: <strong class="text-slate-700">${res.statement_date}</strong></span>` : ''}
+              </div>
+              ${res.statement_id ? `<div class="px-3 py-1.5 bg-slate-50/40 border-b border-slate-100 flex justify-between text-[11px] text-slate-500"><span>ID thu nhập liên quan</span><span class="font-mono text-slate-700">${res.statement_id}</span></div>` : ''}
+              <div class="divide-y divide-slate-100">
+                <div>
+                  <div class="px-3 py-2 bg-slate-50/80 flex justify-between font-semibold text-slate-900">
+                    <span>Tổng doanh thu</span>
+                    <span>${Store.fmtFullVND(res.revenue_amount)}</span>
+                  </div>
+                  <div class="px-3 py-1.5 flex justify-between text-slate-600">
+                    <span class="pl-2">Tổng phụ sau giảm giá của người bán</span>
+                    <span>${Store.fmtFullVND(res.subtotal_after_seller_discount)}</span>
+                  </div>
+                </div>
+                <div>
+                  <div class="px-3 py-2 bg-slate-50/80 flex justify-between font-semibold text-slate-900">
+                    <span>Tổng phí</span>
+                    <span class="text-rose-600">${fmtSigned(res.total_fees)}</span>
+                  </div>
+                  ${feeRows}
+                </div>
+                <div class="px-3 py-2.5 bg-emerald-50/60 flex justify-between items-center font-bold text-sm text-emerald-700">
+                  <span>Tổng số tiền quyết toán</span>
+                  <span>${fmtSigned(res.settlement_amount)}</span>
+                </div>
+              </div>
+            `;
+          })
+          .catch(() => {
+            if (!document.getElementById('tt-settlement-box')) return;
+            box.innerHTML = `<div class="p-3 text-rose-600">Không kết nối được máy chủ để tải dữ liệu quyết toán.</div>`;
+          });
+      }
+    }
   },
 
   renderCancelSummary(container, orders) {
