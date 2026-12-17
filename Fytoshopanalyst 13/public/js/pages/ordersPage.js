@@ -24,6 +24,9 @@ window.OmniPages.orders = {
             <button type="button" data-sub="ledger" class="subtab-btn ${sub === 'ledger' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Sổ Đơn hàng</button>
             <button type="button" data-sub="cancels" class="subtab-btn ${sub === 'cancels' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Hủy / Hoàn &amp; Chi phí đơn</button>
           </div>
+          <button type="button" id="btn-export-misa" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Xuất MISA
+          </button>
           <div class="relative" id="add-order-wrap">
             <button type="button" id="btn-add-order-menu" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm transition">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i> Thêm đơn hàng
@@ -54,6 +57,11 @@ window.OmniPages.orders = {
       window.OmniApp.renderCurrentPage();
     });
 
+
+    const misaBtn = document.getElementById('btn-export-misa');
+    if (misaBtn) {
+      misaBtn.addEventListener('click', () => this.openMisaExportModal());
+    }
 
     const ddBtn = document.getElementById('btn-add-order-menu');
     const ddMenu = document.getElementById('add-order-dropdown');
@@ -559,5 +567,136 @@ window.OmniPages.orders = {
       };
       rd.readAsArrayBuffer(f);
     });
+  },
+
+  openMisaExportModal() {
+    const Store = window.OmniStore;
+    const range = Store.getActiveDateRange ? Store.getActiveDateRange() : null;
+    const today = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const todayStr = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    const defStart = range?.start || todayStr;
+    const defEnd = range?.end || todayStr;
+    const curShop = Store.state.filters.shop || 'all';
+
+    window.OmniApp.openModal(`
+      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-w-md w-full mx-auto">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-emerald-50/60">
+          <div class="flex items-center gap-2">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-700"></i>
+            <h3 class="text-sm font-bold text-slate-900">Xuất chứng từ bán hàng MISA AMIS</h3>
+          </div>
+          <button type="button" data-close-modal class="p-1 rounded-lg hover:bg-slate-200/70 text-slate-500">✕</button>
+        </div>
+        <div class="p-5 space-y-4 text-xs">
+          <p class="text-slate-600 leading-relaxed">Xuất gộp file Excel <strong>Mẫu bán hàng đa tiền tệ</strong> chuẩn nhập MISA AMIS (tự động đưa quà tặng về 0đ, giữ nguyên đơn giá sản phẩm chính và không ảnh hưởng các báo cáo trên web).</p>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Từ ngày</label>
+              <input type="date" id="misa-start" value="${defStart}" class="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50 font-medium" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Đến ngày</label>
+              <input type="date" id="misa-end" value="${defEnd}" class="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50 font-medium" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1.5">Chọn gian hàng xuất gộp</label>
+            <div class="space-y-1.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" class="misa-shop-cb rounded text-emerald-600" value="shopee_manual" ${curShop === 'all' || curShop === 'shopee_manual' ? 'checked' : ''} />
+                <span class="font-medium text-slate-800">Shopee Mall</span>
+                <span class="text-[11px] text-slate-400 ml-auto">Mall • FYTO.KH160</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" class="misa-shop-cb rounded text-emerald-600" value="shopee_api" ${curShop === 'all' || curShop === 'shopee_api' ? 'checked' : ''} />
+                <span class="font-medium text-slate-800">Shopee Thường</span>
+                <span class="text-[11px] text-slate-400 ml-auto">SHOP • FYTO.KH0004</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" class="misa-shop-cb rounded text-emerald-600" value="tiktok_api" ${curShop === 'all' || curShop === 'tiktok_api' ? 'checked' : ''} />
+                <span class="font-medium text-slate-800">TikTok Shop</span>
+                <span class="text-[11px] text-slate-400 ml-auto">TIK • FYTO.KK037</span>
+              </label>
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Ngày hạch toán cố định <span class="font-normal text-slate-400">(để trống = lấy theo ngày từng đơn)</span></label>
+            <input type="date" id="misa-voucher-date" value="" class="w-full border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50 font-medium" />
+          </div>
+          <div id="misa-export-err" class="hidden text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 text-[11px] font-medium"></div>
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" data-close-modal class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-medium hover:bg-slate-50">Đóng</button>
+            <button type="button" id="btn-misa-download" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Tải file Excel MISA
+            </button>
+          </div>
+        </div>
+      </div>
+    `);
+
+    const dlBtn = document.getElementById('btn-misa-download');
+    const errBox = document.getElementById('misa-export-err');
+    if (dlBtn) {
+      dlBtn.addEventListener('click', async () => {
+        const startDate = document.getElementById('misa-start').value;
+        const endDate = document.getElementById('misa-end').value;
+        const voucherDate = document.getElementById('misa-voucher-date').value;
+        const shopIds = Array.from(document.querySelectorAll('.misa-shop-cb:checked')).map(el => el.value);
+
+        errBox.classList.add('hidden');
+        if (!shopIds.length) {
+          errBox.textContent = 'Vui lòng chọn ít nhất 1 gian hàng.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        if (startDate && endDate && startDate > endDate) {
+          errBox.textContent = 'Ngày bắt đầu không được lớn hơn ngày kết thúc.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+
+        const origHtml = dlBtn.innerHTML;
+        dlBtn.disabled = true;
+        dlBtn.textContent = 'Đang tạo file Excel...';
+
+        try {
+          const resp = await fetch('/api/v1/export/misa', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ startDate, endDate, shopIds, voucherDate })
+          });
+
+          if (!resp.ok) {
+            const j = await resp.json().catch(() => ({}));
+            throw new Error(j.error || `Lỗi xuất file (${resp.status})`);
+          }
+
+          const blob = await resp.blob();
+          const fname = resp.headers.get('X-Misa-Filename') || `Mau_ban_hang_MISA_${startDate || 'all'}.xlsx`;
+          const orderCount = resp.headers.get('X-Misa-Orders') || '';
+          const rowCount = resp.headers.get('X-Misa-Rows') || '';
+
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fname;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+          window.OmniApp.closeModal();
+          Store.showToast(`Đã xuất file MISA (${orderCount} đơn / ${rowCount} dòng)!`);
+        } catch (err) {
+          errBox.textContent = err.message || 'Không thể xuất file MISA.';
+          errBox.classList.remove('hidden');
+        } finally {
+          dlBtn.disabled = false;
+          dlBtn.innerHTML = origHtml;
+          if (window.lucide) window.lucide.createIcons();
+        }
+      });
+    }
   }
 };
