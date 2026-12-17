@@ -633,8 +633,10 @@ async function getOrderSettlementDetail(orderId) {
 }
 
 module.exports = {
+
   getAuthUrl,
   exchangeCodeForToken,
   refreshAccessToken,
-  syncDailyMetrics
+  syncDailyMetrics,
+  getOrderSettlementDetail
 };
