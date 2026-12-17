@@ -230,16 +230,6 @@ window.OmniPages.analytics = {
 
     const noteParts = usedExactDaily ? ['chỉ lấy từ file Excel Phân tích đã nạp (ngày chưa nạp = 0đ)'] : [];
 
-    // Badge trạng thái dữ liệu của từng shop trong kỳ đang xem
-    const covBadges = targetShops.map(sid => {
-      const meta = Store.SHOPS[sid];
-      const c = coverage[sid];
-      if (c.exactDays > 0) {
-        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${meta.name}: ${c.exactDays} ngày đã nạp Excel</span>`;
-      }
-      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-600 border border-rose-200">${meta.name}: chưa nạp file Excel kỳ này</span>`;
-    }).join('');
-
     // Bảng chi tiết theo Ngày / Tuần / Tháng / Năm (chỉ tính từ dữ liệu ngày gốc YYYY-MM-DD đã nạp Excel)
     const gran = Store.state.filters.chGranularity || 'day';
     const isoWeekKey = (ymd) => {
@@ -431,7 +421,6 @@ window.OmniPages.analytics = {
       const pct = (v) => gmvTotal > 0 ? `${((v / gmvTotal) * 100).toFixed(1)}%` : '0.0%';
 
       container.innerHTML = `
-        <div class="flex flex-wrap gap-1.5 mb-3">${covBadges}</div>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -510,7 +499,6 @@ window.OmniPages.analytics = {
     const pct = (v) => total > 0 ? `${((v / total) * 100).toFixed(1)}%` : '0.0%';
 
     container.innerHTML = `
-      <div class="flex flex-wrap gap-1.5 mb-3">${covBadges}</div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
