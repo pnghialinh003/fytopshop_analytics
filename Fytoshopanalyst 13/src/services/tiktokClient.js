@@ -426,7 +426,7 @@ async function syncDailyMetrics(days = 7, options = {}) {
   // Kéo phí sàn & tiền quyết toán từ TikTok Finance API cho các đơn đã giao / hoàn thành / hoàn trả
   // Chỉ cập nhật khi fin.settled === true; đơn chưa quyết toán giữ nguyên 0 (hiển thị trống trên web)
   const existingTtById = new Map((existingDb.orders || []).filter(x => x.shop_id === 'tiktok_api').map(x => [String(x.order_id), x]));
-  const eligibleSettlementOrders = orders.filter(o => o.status === 'Hoàn thành' || o.status === 'Đã giao' || o.status === 'Hoàn trả');
+  const eligibleSettlementOrders = orders.filter(o => o.status === 'Hoàn thành' || o.status === 'Đã giao' || o.status === 'Hoàn trả' || o.status === 'Đã hủy');
   for (let i = 0; i < eligibleSettlementOrders.length; i += 5) {
     const chunk = eligibleSettlementOrders.slice(i, i + 5);
     await Promise.all(chunk.map(async (ord) => {
@@ -435,7 +435,7 @@ async function syncDailyMetrics(days = 7, options = {}) {
         if (fin && fin.settled) {
           const isLost = ord.status === 'Đã hủy' || ord.status === 'Hoàn trả';
           const netDeduct = isLost
-            ? Math.abs(fin.total_fees || (fin.settlement_amount < 0 ? fin.settlement_amount : 0))
+            ? Math.abs(fin.settlement_amount < 0 ? fin.settlement_amount : (fin.total_fees || 0))
             : Math.max(0, ord.gmv - fin.settlement_amount);
           const totalAbsFee = netDeduct > 0 ? netDeduct : Math.abs(fin.total_fees || 0);
           if (totalAbsFee > 0) {

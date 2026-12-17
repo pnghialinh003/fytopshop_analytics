@@ -186,8 +186,8 @@ window.OmniPages.orders = {
                     </td>
                     <td class="py-2.5 px-4 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge}">${o.status}</span></td>
                     <td class="py-2.5 px-4 text-right font-semibold text-slate-900">${Store.fmtFullVND(this.getOrderGmv(o))}</td>
-                    <td class="py-2.5 px-4 text-right text-slate-600">${o.shop_id === 'tiktok_api' ? (ttSettled ? Store.fmtFullVND(fees) : '<span class="text-slate-300">—</span>') : Store.fmtFullVND(fees)}</td>
-                    <td class="py-2.5 px-4 text-right font-semibold ${o.shop_id === 'tiktok_api' ? (ttSettled ? (settle >= 0 ? 'text-emerald-700' : 'text-rose-600') : 'text-slate-400 font-normal text-[11px]') : (settle >= 0 ? 'text-emerald-700' : 'text-rose-600')}">${o.shop_id === 'tiktok_api' ? (ttSettled ? Store.fmtFullVND(settle) : 'Chưa quyết toán') : Store.fmtFullVND(settle)}</td>
+                    <td class="py-2.5 px-4 text-right text-slate-600">${o.shop_id === 'tiktok_api' ? (ttSettled ? Store.fmtFullVND(fees) : (isLost ? '0đ' : '<span class="text-slate-300">—</span>')) : Store.fmtFullVND(fees)}</td>
+                    <td class="py-2.5 px-4 text-right font-semibold ${o.shop_id === 'tiktok_api' ? (ttSettled ? (settle >= 0 ? 'text-emerald-700' : 'text-rose-600') : (isLost ? 'text-slate-500' : 'text-slate-400 font-normal text-[11px]')) : (settle >= 0 ? 'text-emerald-700' : 'text-rose-600')}">${o.shop_id === 'tiktok_api' ? (ttSettled ? Store.fmtFullVND(settle) : (isLost ? '0đ' : 'Chưa quyết toán')) : Store.fmtFullVND(settle)}</td>
                   </tr>
                 `;
               }).join('')}
