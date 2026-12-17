@@ -69,7 +69,8 @@ app.get('/api/v1/health', (_req, res) => {
 
 app.post('/api/v1/state/sync', async (req, res) => {
   try {
-    const result = await storage.syncFullState(req.body || {});
+    const { orders: _ignoredOrders, ...safePayload } = req.body || {};
+    const result = await storage.syncFullState(safePayload);
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -48,6 +48,26 @@ function writeLocalDb(data) {
   fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
+let _orderWriteChain = Promise.resolve();
+function withOrderWriteLock(fn) {
+  const run = _orderWriteChain.then(fn, fn);
+  _orderWriteChain = run.catch(() => {});
+  return run;
+}
+
+function hasRealOrderItems(o) {
+  if (!o || !Array.isArray(o.items) || o.items.length === 0) return false;
+  if (o.items.length === 1) {
+    const only = o.items[0] || {};
+    const name = String(only.product || '').trim();
+    if (!name || name === 'Sản phẩm') return false;
+  }
+  return o.items.some((it) => {
+    const name = String((it && it.product) || '').trim();
+    return name && name !== 'Sản phẩm';
+  });
+}
+
 async function fetchAllRows(table, orderCol = null, ascending = true, pageSize = 1000) {
   const all = [];
   for (let from = 0; from < 50000; from += pageSize) {
@@ -292,42 +312,44 @@ async function syncFullState(payload) {
       }
     }
 
-    // Refresh order_items for synced orders
-    const orderIds = ordRows.map(r => r.order_id);
-    for (let i = 0; i < orderIds.length; i += 200) {
-      await supabase.from('order_items').delete().in('order_id', orderIds.slice(i, i + 200));
-    }
-    const itemRows = [];
-    for (const o of payload.orders) {
-      if (!o || !o.order_id) continue;
-      const items = (Array.isArray(o.items) && o.items.length > 0)
-        ? o.items
-        : [{ sku_id: o.sku_id, product: o.product || 'Sản phẩm', variant: o.variant || '', qty: o.qty || 1, gmv: o.gmv || 0 }];
-      for (const it of items) {
-        const sid = it.sku_id ? String(it.sku_id) : null;
-        itemRows.push({
-          order_id: String(o.order_id),
-          shop_id: String(o.shop_id || 'shopee_manual'),
-          sku_id: (sid && validSkuIds.has(sid)) ? sid : null,
-          product_name: String(it.product || 'Sản phẩm'),
-          variant: String(it.variant || ''),
-          qty: Math.max(1, Math.round(Number(it.qty) || 1)),
-          line_gmv: Number(it.gmv) || 0,
-          orig_gmv: Number(it.orig_gmv) || 0
-        });
-      }
-    }
-    for (let i = 0; i < itemRows.length; i += 300) {
-      const slice = itemRows.slice(i, i + 300);
-      const { error } = await supabase.from('order_items').insert(slice);
-      if (error) {
-        if (String(error.message || '').includes('orig_gmv')) {
-          const { error: err2 } = await supabase.from('order_items').insert(slice.map(({ orig_gmv, ...rest }) => rest));
-          if (err2) throw new Error(`Supabase insert order_items: ${err2.message}`);
-        } else {
-          throw new Error(`Supabase insert order_items: ${error.message}`);
+    // Safely refresh order_items ONLY for orders carrying real item details (never overwrite real items with 'Sản phẩm' x1)
+    // Serialized via lock & executed in paired 50-order delete+insert chunks to prevent race-condition data loss.
+    const ordersWithRealItems = payload.orders.filter((o) => o && o.order_id && hasRealOrderItems(o));
+    if (ordersWithRealItems.length > 0) {
+      await withOrderWriteLock(async () => {
+        for (let i = 0; i < ordersWithRealItems.length; i += 50) {
+          const batchOrders = ordersWithRealItems.slice(i, i + 50);
+          const batchIds = batchOrders.map((o) => String(o.order_id));
+          const itemRows = [];
+          for (const o of batchOrders) {
+            for (const it of o.items) {
+              const sid = it.sku_id ? String(it.sku_id) : null;
+              itemRows.push({
+                order_id: String(o.order_id),
+                shop_id: String(o.shop_id || 'shopee_manual'),
+                sku_id: (sid && validSkuIds.has(sid)) ? sid : null,
+                product_name: String(it.product || 'Sản phẩm'),
+                variant: String(it.variant || ''),
+                qty: Math.max(1, Math.round(Number(it.qty) || 1)),
+                line_gmv: Number(it.gmv) || 0,
+                orig_gmv: Number(it.orig_gmv) || 0
+              });
+            }
+          }
+          if (itemRows.length === 0) continue;
+          const { error: delErr } = await supabase.from('order_items').delete().in('order_id', batchIds);
+          if (delErr) throw new Error(`Supabase delete order_items: ${delErr.message}`);
+          const { error: insErr } = await supabase.from('order_items').insert(itemRows);
+          if (insErr) {
+            if (String(insErr.message || '').includes('orig_gmv')) {
+              const { error: err2 } = await supabase.from('order_items').insert(itemRows.map(({ orig_gmv, ...rest }) => rest));
+              if (err2) throw new Error(`Supabase insert order_items: ${err2.message}`);
+            } else {
+              throw new Error(`Supabase insert order_items: ${insErr.message}`);
+            }
+          }
         }
-      }
+      });
     }
   }
 

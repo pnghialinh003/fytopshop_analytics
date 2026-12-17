@@ -73,7 +73,6 @@ window.OmniStore = (function () {
         body: JSON.stringify({
           masterProducts: data.masterProducts || [],
           skus: data.skus || [],
-          orders: data.orders || [],
           records: data.records || [],
           channelSummary: data.channelSummary || {},
           marketingLogs: data.marketingLogs || []
