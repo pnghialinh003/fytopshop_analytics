@@ -7,6 +7,20 @@
 window.OmniPages = window.OmniPages || {};
 
 window.OmniPages.orders = {
+  getOrderGmv(o) {
+    if (!o) return 0;
+    if (o.shop_id === 'tiktok_api') {
+      const origSum = Array.isArray(o.items)
+        ? o.items.reduce((s, it) => s + (Number(it.orig_gmv) || 0), 0)
+        : 0;
+      const sellerDisc = Math.round(Number(o.seller_discount ?? o.discount ?? 0) || 0);
+      if (origSum > 0) return Math.max(0, Math.round(origSum) - sellerDisc);
+      const platDisc = Math.round(Number(o.platform_discount) || 0);
+      if (platDisc > 0) return Math.round((Number(o.gmv) || 0) + platDisc);
+    }
+    return Math.round(Number(o.gmv) || 0);
+  },
+
   render(root) {
     const Store = window.OmniStore;
     const { PAGE_SIZE } = window.OmniConfig;
@@ -169,7 +183,7 @@ window.OmniPages.orders = {
                       ${Array.isArray(o.items) && o.items.length > 1 ? `<div class="mt-0.5"><span class="inline-flex items-center px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 text-[10px] font-semibold">+${o.items.length - 1} SP khác (${o.items.length} dòng)</span></div>` : ''}
                     </td>
                     <td class="py-2.5 px-4 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge}">${o.status}</span></td>
-                    <td class="py-2.5 px-4 text-right font-semibold text-slate-900">${Store.fmtFullVND(o.gmv)}</td>
+                    <td class="py-2.5 px-4 text-right font-semibold text-slate-900">${Store.fmtFullVND(this.getOrderGmv(o))}</td>
                     <td class="py-2.5 px-4 text-right text-slate-600">${o.shop_id === 'tiktok_api' ? Store.fmtFullVND(o.seller_discount || o.discount || 0) : Store.fmtFullVND(fees)}</td>
                     <td class="py-2.5 px-4 text-right font-semibold ${o.shop_id === 'tiktok_api' ? 'text-violet-700' : (settle >= 0 ? 'text-emerald-700' : 'text-rose-600')}">${o.shop_id === 'tiktok_api' ? `${Store.fmtFullVND(o.platform_discount || 0)}<div class="text-[10px] font-normal text-slate-400">${o.source || 'TikTok'}${o.creator ? ` · @${o.creator}` : ''}</div>` : Store.fmtFullVND(settle)}</td>
                   </tr>
@@ -309,7 +323,7 @@ window.OmniPages.orders = {
                 </div>
                 <div class="p-3 space-y-2">
                   <div class="text-[11px] text-rose-600">${res.error || 'Lỗi gọi API Tài chính TikTok Shop'}</div>
-                  <div class="pt-1 border-t border-slate-100 flex justify-between"><span>GMV đơn</span><span class="font-semibold">${Store.fmtFullVND(o.gmv)}</span></div>
+                  <div class="pt-1 border-t border-slate-100 flex justify-between"><span>GMV đơn</span><span class="font-semibold">${Store.fmtFullVND(this.getOrderGmv(o))}</span></div>
                   <div class="flex justify-between"><span>Giảm giá của Shop</span><span class="text-rose-600">-${Store.fmtFullVND(o.seller_discount || o.discount || 0)}</span></div>
                 </div>
               `;
@@ -322,7 +336,7 @@ window.OmniPages.orders = {
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700">Chưa quyết toán</span>
                 </div>
                 <div class="p-3 space-y-1.5 divide-y divide-slate-100">
-                  <div class="pb-1.5 flex justify-between"><span>GMV đơn</span><span class="font-semibold">${Store.fmtFullVND(o.gmv)}</span></div>
+                  <div class="pb-1.5 flex justify-between"><span>GMV đơn</span><span class="font-semibold">${Store.fmtFullVND(this.getOrderGmv(o))}</span></div>
                   <div class="py-1.5 flex justify-between"><span>Giảm giá của Shop</span><span class="text-rose-600">-${Store.fmtFullVND(o.seller_discount || o.discount || 0)}</span></div>
                   <div class="py-1.5 flex justify-between"><span>Trợ giá sàn TikTok</span><span class="text-violet-700">-${Store.fmtFullVND(o.platform_discount || 0)}</span></div>
                   <div class="pt-1.5 text-[11px] text-slate-500">Đơn chưa chốt sao kê trên TikTok Shop nên chưa có số tiền quyết toán.</div>
@@ -388,7 +402,7 @@ window.OmniPages.orders = {
     orders.forEach(o => {
       if (!byStatus[o.status]) byStatus[o.status] = [0, 0];
       byStatus[o.status][0] += 1;
-      byStatus[o.status][1] += o.gmv || 0;
+      byStatus[o.status][1] += this.getOrderGmv(o);
       if (o.shop_id === 'tiktok_api') {
         ttCount += 1;
         ttSellerDisc += (o.seller_discount || o.discount || 0);

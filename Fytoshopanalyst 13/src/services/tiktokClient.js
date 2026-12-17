@@ -383,12 +383,17 @@ async function syncDailyMetrics(days = 7, options = {}) {
       const items = Array.from(itemMap.values());
       const totalQty = items.reduce((s, it) => s + it.qty, 0) || 1;
       const itemsGmv = items.reduce((s, it) => s + it.gmv, 0);
+      const itemsOrigGmv = items.reduce((s, it) => s + (Number(it.orig_gmv) || 0), 0);
 
+      const origTotal = Math.round(Number(order.payment?.original_total_product_price) || itemsOrigGmv || 0);
       const subTotal = Number(order.payment?.sub_total) || 0;
       const totalAmount = Number(order.payment?.total_amount) || 0;
-      const orderGmv = Math.round(subTotal > 0 ? subTotal : (itemsGmv > 0 ? itemsGmv : totalAmount));
       const sellerDiscount = Math.round(Number(order.payment?.seller_discount) || 0);
       const platformDiscount = Math.round(Number(order.payment?.platform_discount) || 0);
+      // GMV TikTok Shop = Tổng các mặt hàng trước khi giảm giá - Giảm giá mà người bán chi trả
+      const orderGmv = origTotal > 0
+        ? Math.max(0, origTotal - sellerDiscount)
+        : Math.round(subTotal > 0 ? (subTotal + platformDiscount) : (itemsGmv > 0 ? itemsGmv : totalAmount));
 
       const buyer = order.recipient_address?.name || order.buyer_email || 'Khách TikTok';
       const source = order.is_sample_order ? 'Sample' : (order.payment_method_name || 'TikTok Shop');
