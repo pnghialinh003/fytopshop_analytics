@@ -837,13 +837,27 @@ window.OmniImporters = (function () {
       }
     }
 
+    // Nhận diện đúng chỉ số cột Shopee theo tiêu đề (hỗ trợ cả file 1 ngày lẫn nhiều ngày)
+    const shHdr = (mainAoa[0] || []).map(c => String(c || '').normalize('NFC').toLowerCase().trim());
+    const shIdx = (pred, fallback) => {
+      const i = shHdr.findIndex(pred);
+      return i >= 0 ? i : fallback;
+    };
+    const cShGmv = shIdx(h => h.includes('tổng doanh số'), 1);
+    const cShOrd = shIdx(h => h.includes('tổng số đơn hàng'), 2);
+    const cShClk = shIdx(h => h.includes('lượt nhấp'), 4);
+    const cShVis = shIdx(h => h.includes('số lượt truy cập') || h.includes('khách truy cập'), 5);
+    const cShCan = shIdx(h => h === 'đơn đã hủy', 7);
+    const cShRet = shIdx(h => h.includes('đơn đã hoàn trả') || h.includes('đơn hoàn trả'), 9);
+    const cShRep = shIdx(h => h.includes('người mua hiện tại') || h.includes('khách mua lại'), 13);
+
     // Gom theo từng ngày (nếu file 1 ngày theo giờ -> tự cộng dồn 24 giờ thành 1 ngày; nếu nhiều ngày -> tách từng ngày)
     const shByDay = {};
     let shTotalGmv = 0;
     for (const row of mainAoa) {
       const ymd = parseStatsRowDate(row[0], fallbackYmd);
       if (!ymd) continue;
-      const g = Math.round(parseVnNum(row[1]));
+      const g = Math.round(parseVnNum(row[cShGmv]));
       if (!shByDay[ymd]) {
         shByDay[ymd] = {
           rowCount: 0, gmv: 0, orders_total: 0, orders_cancel: 0, orders_return: 0,
@@ -853,25 +867,30 @@ window.OmniImporters = (function () {
       const d = shByDay[ymd];
       d.rowCount += 1;
       d.gmv += g;
-      d.orders_total += parseVnNum(row[3]);
-      d.orders_cancel += parseVnNum(row[8]);
-      d.orders_return += parseVnNum(row[10]);
-      d.clicks += Math.round(parseVnNum(row[5]));
-      d.sessions += Math.round(parseVnNum(row[6]));
-      d.repeat_buyers += Math.round(parseVnNum(row[14]));
+      d.orders_total += parseVnNum(row[cShOrd]);
+      d.orders_cancel += parseVnNum(row[cShCan]);
+      d.orders_return += parseVnNum(row[cShRet]);
+      d.clicks += Math.round(parseVnNum(row[cShClk]));
+      d.sessions += Math.round(parseVnNum(row[cShVis]));
+      d.repeat_buyers += Math.round(parseVnNum(row[cShRep]));
       shTotalGmv += g;
     }
 
     const dayKeys = Object.keys(shByDay).sort();
     if (dayKeys.length === 0) throw new Error('Không tìm thấy dữ liệu ngày/giờ hợp lệ trong file phân tích.');
 
-    // Nếu là file Shopee 1 ngày theo 24 giờ, dùng số Khách truy cập & Khách mua lại đã khử trùng lặp ở dòng tổng hợp (Row 1: "DD-MM-YYYY-DD-MM-YYYY")
+    // Nếu là file Shopee 1 ngày theo 24 giờ, dùng đúng dòng tổng hợp cả ngày (Row 1: "DD-MM-YYYY-DD-MM-YYYY")
     if (dayKeys.length === 1 && shByDay[dayKeys[0]].rowCount > 1 && mainAoa[1]) {
       const [yy, mm, dd] = dayKeys[0].split('-');
       const singleRange = `${dd}-${mm}-${yy}-${dd}-${mm}-${yy}`;
       if (String(mainAoa[1][0] || '').trim() === singleRange) {
-        shByDay[dayKeys[0]].sessions = Math.round(parseVnNum(mainAoa[1][6]));
-        shByDay[dayKeys[0]].repeat_buyers = Math.round(parseVnNum(mainAoa[1][14]));
+        shByDay[dayKeys[0]].gmv = Math.round(parseVnNum(mainAoa[1][cShGmv]));
+        shByDay[dayKeys[0]].orders_total = parseVnNum(mainAoa[1][cShOrd]);
+        shByDay[dayKeys[0]].orders_cancel = parseVnNum(mainAoa[1][cShCan]);
+        shByDay[dayKeys[0]].orders_return = parseVnNum(mainAoa[1][cShRet]);
+        shByDay[dayKeys[0]].clicks = Math.round(parseVnNum(mainAoa[1][cShClk]));
+        shByDay[dayKeys[0]].sessions = Math.round(parseVnNum(mainAoa[1][cShVis]));
+        shByDay[dayKeys[0]].repeat_buyers = Math.round(parseVnNum(mainAoa[1][cShRep]));
       }
     }
 
