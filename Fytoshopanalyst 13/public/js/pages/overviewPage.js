@@ -10,11 +10,26 @@ window.OmniPages.overview = {
     const Store = window.OmniStore;
     const shop = shopOverride !== undefined ? shopOverride : Store.state.filters.shop;
     const win = Store.getActiveTimeWindow();
-    const logs = (Store.state.data.marketingLogs || []).filter(l => {
-      const inTime = !l.date || (l.date >= win.start && l.date <= win.end);
+    const rawLogs = Store.state.data.marketingLogs || [];
+    const apiBest = new Map();
+    const others = [];
+    for (const l of rawLogs) {
+      if (!l) continue;
+      const inTime = l.date ? (l.date >= win.start && l.date <= win.end) : (win.key === 'all');
       const inShop = shop === 'all' || l.shop_id === shop;
-      return inTime && inShop;
-    });
+      if (!inTime || !inShop) continue;
+      const isApiDaily = String(l.id || '').startsWith('ads_api_') || String(l.campaign || '') === 'Tổng Shopee Ads theo ngày (API)';
+      if (isApiDaily && l.shop_id && l.date) {
+        const k = `${l.shop_id}_${l.date}`;
+        const prev = apiBest.get(k);
+        const curScore = (Number(l.spend) || 0) + (Number(l.revenue) || 0) * 0.001;
+        const prevScore = prev ? ((Number(prev.spend) || 0) + (Number(prev.revenue) || 0) * 0.001) : -1;
+        if (!prev || curScore > prevScore) apiBest.set(k, l);
+      } else {
+        others.push(l);
+      }
+    }
+    const logs = [...apiBest.values(), ...others];
     const spend = logs.reduce((s, l) => s + (Number(l.spend) || 0), 0);
     const revenue = logs.reduce((s, l) => s + (Number(l.revenue) || 0), 0);
     return { spend, revenue, roas: spend > 0 ? revenue / spend : 0 };
