@@ -226,7 +226,7 @@ app.post('/webhooks/tiktok', (req, res) => {
 app.post('/api/v1/export/misa', async (req, res) => {
   try {
     const { startDate, endDate, shopIds, voucherDate, orders: clientOrders } = req.body || {};
-    const dbData = await storage.getDashboardData();
+    const dbData = await storage.readDb();
     const sourceOrders = (dbData.orders && dbData.orders.length > 0)
       ? dbData.orders
       : (Array.isArray(clientOrders) ? clientOrders : []);
