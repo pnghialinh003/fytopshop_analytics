@@ -635,7 +635,7 @@ async function syncSingleOrderBySn(externalShopId, orderSn) {
  * để xuất file Excel đầy đủ cột giống Shopee Seller Center (Order.all)
  */
 async function fetchFullOrdersForExport(shopSlot, startDate, endDate) {
-  const { startSec, endSec } = parseVnDateRangeSec(startDate, endDate, 7);
+  const { fromSec: startSec, toSec: endSec } = parseVnDateRangeSec(startDate, endDate, 7);
   const orderSnSet = new Set();
   const MAX_CHUNK = 14 * 86400;
 
