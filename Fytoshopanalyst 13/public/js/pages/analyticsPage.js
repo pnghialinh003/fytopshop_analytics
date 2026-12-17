@@ -164,12 +164,12 @@ window.OmniPages.analytics = {
 
   /**
    * Tính chính xác từng ngày một (YYYY-MM-DD) cho từng shop trong khoảng [winStart, winEnd].
-   * Không bao giờ bỏ sót ngày ở tháng khác khi 1 tháng đã nạp file còn tháng khác chưa nạp.
+   * CHỈ lấy dữ liệu gốc từng ngày từ file Excel Phân tích đã nạp trong channelSummary (shop_id__YYYY-MM-DD).
+   * Không lấy từ API, không fallback từ tổng tháng cũ hay records — ngày chưa nạp file sẽ tính bằng 0.
    */
   computeChannelMetricsForWindow(winStart, winEnd, targetShops) {
     const Store = window.OmniStore;
     const map = Store.state.data.channelSummary || {};
-    const allRecs = Store.state.data.records || [];
 
     const enumerateDays = (sYmd, eYmd) => {
       const out = [];
@@ -188,89 +188,35 @@ window.OmniPages.analytics = {
       product_card: 0, video: 0, live: 0, affiliate: 0, ads: 0,
       live_aff: 0, live_seller: 0, video_aff: 0, video_seller: 0
     };
-    const coverage = {}; // sid -> { exactDays, orderDays, monthlyFallback }
+    const coverage = {}; // sid -> { exactDays }
     let usedExactDaily = false;
-    let usedOrderSource = false;
-    let usedMonthly = false;
 
     for (const sid of targetShops) {
-      coverage[sid] = { exactDays: 0, orderDays: 0, monthlyFallback: false };
-      const recByDate = new Map();
-      for (const r of allRecs) {
-        if (r.shop_id === sid && r.date >= winStart && r.date <= winEnd) recByDate.set(r.date, r);
-      }
-
-      const missingMonths = new Set();
-      let foundAnyDayForShop = false;
+      coverage[sid] = { exactDays: 0 };
 
       for (const ymd of daysInWin) {
-        const persisted = map[`${sid}__${ymd}`];
-        const rec = recByDate.get(ymd);
-        const hasRecChan = rec && !rec.ch_estimated && ((Number(rec.ch_product_card) || 0) + (Number(rec.ch_live) || 0) + (Number(rec.ch_video) || 0) + (Number(rec.ch_affiliate) || 0) + (Number(rec.ch_ads) || 0) > 0);
+        const d = map[`${sid}__${ymd}`];
+        if (!d) continue;
 
-        if (persisted || hasRecChan) {
-          const d = persisted || {
-            product_card: rec.ch_product_card || 0,
-            live: rec.ch_live || 0,
-            video: rec.ch_video || 0,
-            affiliate: rec.ch_affiliate || 0,
-            ads: rec.ch_ads || 0,
-            live_aff: rec.ch_live_aff,
-            live_seller: rec.ch_live_seller,
-            video_aff: rec.ch_video_aff,
-            video_seller: rec.ch_video_seller
-          };
-          const lAff = Number(d.live_aff) || 0;
-          const lSel = d.live_seller !== undefined ? (Number(d.live_seller) || 0) : (Number(d.live) || 0);
-          const vAff = d.video_aff !== undefined ? (Number(d.video_aff) || 0) : (Number(d.affiliate) || 0);
-          const vSel = d.video_seller !== undefined ? (Number(d.video_seller) || 0) : (Number(d.video) || 0);
-          sum.product_card += Number(d.product_card) || 0;
-          sum.live += Number(d.live) || 0;
-          sum.video += Number(d.video) || 0;
-          sum.affiliate += Number(d.affiliate) || 0;
-          sum.ads += Number(d.ads) || 0;
-          sum.live_aff += lAff;
-          sum.live_seller += lSel;
-          sum.video_aff += vAff;
-          sum.video_seller += vSel;
-          coverage[sid].exactDays += 1;
-          usedExactDaily = true;
-          foundAnyDayForShop = true;
-        } else {
-          missingMonths.add(ymd.slice(0, 7));
-        }
-      }
-
-      // Chỉ fallback theo tháng nếu tháng đó chưa có bất kỳ ngày chi tiết nào cho shop này
-      if (!foundAnyDayForShop) {
-        for (const ym of missingMonths) {
-          const mData = map[`${sid}__${ym}`];
-          if (!mData) continue;
-          const yNum = Number(ym.slice(0, 4)), mNum = Number(ym.slice(5, 7));
-          const mStart = `${ym}-01`;
-          const mEnd = `${ym}-${String(new Date(yNum, mNum, 0).getDate()).padStart(2, '0')}`;
-          let scale = 1;
-          if (winStart > mStart || winEnd < mEnd) {
-            const winMonthGmv = Array.from(recByDate.values()).filter(r => r.date.startsWith(ym)).reduce((s, r) => s + (Number(r.gmv) || 0), 0);
-            const fullMonthGmv = allRecs.filter(r => r.shop_id === sid && r.date.startsWith(ym)).reduce((s, r) => s + (Number(r.gmv) || 0), 0);
-            scale = fullMonthGmv > 0 ? Math.min(1, winMonthGmv / fullMonthGmv) : 0;
-          }
-          sum.product_card += Math.round((mData.product_card || 0) * scale);
-          sum.live += Math.round((mData.live || 0) * scale);
-          sum.video += Math.round((mData.video || 0) * scale);
-          sum.affiliate += Math.round((mData.affiliate || 0) * scale);
-          sum.ads += Math.round((mData.ads || 0) * scale);
-          sum.live_aff += Math.round((mData.live_aff || 0) * scale);
-          sum.live_seller += Math.round((mData.live_seller ?? mData.live ?? 0) * scale);
-          sum.video_aff += Math.round((mData.video_aff ?? mData.affiliate ?? 0) * scale);
-          sum.video_seller += Math.round((mData.video_seller ?? mData.video ?? 0) * scale);
-          coverage[sid].monthlyFallback = true;
-          usedMonthly = true;
-        }
+        const lAff = Number(d.live_aff) || 0;
+        const lSel = d.live_seller !== undefined ? (Number(d.live_seller) || 0) : (Number(d.live) || 0);
+        const vAff = d.video_aff !== undefined ? (Number(d.video_aff) || 0) : (Number(d.affiliate) || 0);
+        const vSel = d.video_seller !== undefined ? (Number(d.video_seller) || 0) : (Number(d.video) || 0);
+        sum.product_card += Number(d.product_card) || 0;
+        sum.live += Number(d.live) || 0;
+        sum.video += Number(d.video) || 0;
+        sum.affiliate += Number(d.affiliate) || 0;
+        sum.ads += Number(d.ads) || 0;
+        sum.live_aff += lAff;
+        sum.live_seller += lSel;
+        sum.video_aff += vAff;
+        sum.video_seller += vSel;
+        coverage[sid].exactDays += 1;
+        usedExactDaily = true;
       }
     }
 
-    return { sum, coverage, usedExactDaily, usedOrderSource, usedMonthly };
+    return { sum, coverage, usedExactDaily };
   },
 
   renderChannels(container, recs) {
@@ -280,26 +226,21 @@ window.OmniPages.analytics = {
     const map = Store.state.data.channelSummary || {};
     const targetShops = sf === 'all' ? ['shopee_api', 'shopee_manual', 'tiktok_api'] : [sf];
 
-    const { sum, coverage, usedExactDaily, usedOrderSource, usedMonthly } = this.computeChannelMetricsForWindow(win.start, win.end, targetShops);
+    const { sum, coverage, usedExactDaily } = this.computeChannelMetricsForWindow(win.start, win.end, targetShops);
 
-    const noteParts = [];
-    if (usedExactDaily) noteParts.push('dữ liệu gốc từng ngày từ file Phân tích');
-    if (usedMonthly) noteParts.push('dữ liệu tổng tháng cũ');
+    const noteParts = usedExactDaily ? ['chỉ lấy từ file Excel Phân tích đã nạp (ngày chưa nạp = 0đ)'] : [];
 
     // Badge trạng thái dữ liệu của từng shop trong kỳ đang xem
     const covBadges = targetShops.map(sid => {
       const meta = Store.SHOPS[sid];
       const c = coverage[sid];
       if (c.exactDays > 0) {
-        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${meta.name}: ${c.exactDays} ngày chuẩn</span>`;
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${meta.name}: ${c.exactDays} ngày đã nạp Excel</span>`;
       }
-      if (c.monthlyFallback) {
-        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">${meta.name}: tổng tháng cũ</span>`;
-      }
-      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-600 border border-rose-200">${meta.name}: chưa nạp file kỳ này</span>`;
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-600 border border-rose-200">${meta.name}: chưa nạp file Excel kỳ này</span>`;
     }).join('');
 
-    // Bảng chi tiết theo Ngày / Tuần / Tháng / Năm (tính từ dữ liệu ngày gốc YYYY-MM-DD)
+    // Bảng chi tiết theo Ngày / Tuần / Tháng / Năm (chỉ tính từ dữ liệu ngày gốc YYYY-MM-DD đã nạp Excel)
     const gran = Store.state.filters.chGranularity || 'day';
     const isoWeekKey = (ymd) => {
       const dt = new Date(`${ymd}T00:00:00`);
@@ -315,7 +256,6 @@ window.OmniPages.analytics = {
     };
 
     const dailyBucket = new Map();
-    const monthlyFallback = new Map();
     for (const [rawKey, val] of Object.entries(map)) {
       if (!rawKey.includes('__') || !val) continue;
       const [sid, period] = rawKey.split('__');
@@ -333,51 +273,29 @@ window.OmniPages.analytics = {
         cur.video_aff += val.video_aff !== undefined ? (Number(val.video_aff) || 0) : (Number(val.affiliate) || 0);
         cur.video_seller += val.video_seller !== undefined ? (Number(val.video_seller) || 0) : (Number(val.video) || 0);
         dailyBucket.set(period, cur);
-      } else if (/^\d{4}-\d{2}$/.test(period)) {
-        const curM = monthlyFallback.get(period) || { period, product_card: 0, affiliate: 0, video: 0, live: 0, ads: 0, live_aff: 0, live_seller: 0, video_aff: 0, video_seller: 0 };
-        curM.product_card += Number(val.product_card) || 0;
-        curM.affiliate += Number(val.affiliate) || 0;
-        curM.video += Number(val.video) || 0;
-        curM.live += Number(val.live) || 0;
-        curM.ads += Number(val.ads) || 0;
-        curM.live_aff += Number(val.live_aff) || 0;
-        curM.live_seller += val.live_seller !== undefined ? (Number(val.live_seller) || 0) : (Number(val.live) || 0);
-        curM.video_aff += val.video_aff !== undefined ? (Number(val.video_aff) || 0) : (Number(val.affiliate) || 0);
-        curM.video_seller += val.video_seller !== undefined ? (Number(val.video_seller) || 0) : (Number(val.video) || 0);
-        monthlyFallback.set(period, curM);
       }
     }
 
     const groupedMap = new Map();
     const hasExactDailyRows = dailyBucket.size > 0;
-    const sourceRows = hasExactDailyRows ? Array.from(dailyBucket.values()) : Array.from(monthlyFallback.values());
+    const sourceRows = Array.from(dailyBucket.values());
 
     for (const r of sourceRows) {
       let gKey = r.period;
       let gLabel = r.period;
-      if (hasExactDailyRows) {
-        if (gran === 'day') {
-          gKey = r.period;
-          gLabel = `${r.period.slice(8, 10)}/${r.period.slice(5, 7)}/${r.period.slice(0, 4)}`;
-        } else if (gran === 'week') {
-          const w = isoWeekKey(r.period);
-          gKey = w.key;
-          gLabel = w.label;
-        } else if (gran === 'month') {
-          gKey = r.period.slice(0, 7);
-          gLabel = `Tháng ${r.period.slice(5, 7)}/${r.period.slice(0, 4)}`;
-        } else if (gran === 'year') {
-          gKey = r.period.slice(0, 4);
-          gLabel = `Năm ${r.period.slice(0, 4)}`;
-        }
-      } else {
-        if (gran === 'year') {
-          gKey = r.period.slice(0, 4);
-          gLabel = `Năm ${r.period.slice(0, 4)}`;
-        } else {
-          gKey = r.period;
-          gLabel = `Tháng ${r.period.slice(5, 7)}/${r.period.slice(0, 4)}`;
-        }
+      if (gran === 'day') {
+        gKey = r.period;
+        gLabel = `${r.period.slice(8, 10)}/${r.period.slice(5, 7)}/${r.period.slice(0, 4)}`;
+      } else if (gran === 'week') {
+        const w = isoWeekKey(r.period);
+        gKey = w.key;
+        gLabel = w.label;
+      } else if (gran === 'month') {
+        gKey = r.period.slice(0, 7);
+        gLabel = `Tháng ${r.period.slice(5, 7)}/${r.period.slice(0, 4)}`;
+      } else if (gran === 'year') {
+        gKey = r.period.slice(0, 4);
+        gLabel = `Năm ${r.period.slice(0, 4)}`;
       }
       const b = groupedMap.get(gKey) || { key: gKey, label: gLabel, product_card: 0, affiliate: 0, video: 0, live: 0, ads: 0, live_aff: 0, live_seller: 0, video_aff: 0, video_seller: 0 };
       b.product_card += r.product_card;
