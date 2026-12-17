@@ -162,8 +162,8 @@ window.OmniPages.orders = {
                 <th class="py-3 px-4 font-semibold">Sản phẩm</th>
                 <th class="py-3 px-4 font-semibold text-center">Trạng thái</th>
                 <th class="py-3 px-4 font-semibold text-right">GMV</th>
-                <th class="py-3 px-4 font-semibold text-right">${Store.state.filters.shop === 'tiktok_api' ? 'Giảm giá Shop' : 'Phí sàn / Giảm giá'}</th>
-                <th class="py-3 px-4 font-semibold text-right">${Store.state.filters.shop === 'tiktok_api' ? 'Trợ giá sàn · Kênh' : 'Thực nhận / Kênh'}</th>
+                <th class="py-3 px-4 font-semibold text-right">Phí sàn</th>
+                <th class="py-3 px-4 font-semibold text-right">${Store.state.filters.shop === 'tiktok_api' ? 'Tiền quyết toán' : 'Tiền quyết toán'}</th>
               </tr>
             </thead>
             <tbody id="ord-tbody" class="divide-y divide-slate-100">
@@ -171,7 +171,9 @@ window.OmniPages.orders = {
                 const meta = Store.SHOPS[o.shop_id] || Store.SHOPS.shopee_manual;
                 const fees = (o.fixed_fee || 0) + (o.pay_fee || 0) + (o.service_fee || 0) + (o.aff_fee || 0);
                 const isLost = o.status === 'Đã hủy' || o.status === 'Hoàn trả';
-                const settle = isLost ? -fees : Math.max(0, o.gmv - fees);
+                const ordGmv = this.getOrderGmv(o);
+                const settle = isLost ? -fees : Math.max(0, ordGmv - fees);
+                const ttSettled = o.shop_id === 'tiktok_api' && fees > 0;
                 const badge = o.status === 'Hoàn thành' ? 'bg-emerald-100 text-emerald-700' : o.status === 'Đã giao' ? 'bg-teal-100 text-teal-700' : o.status === 'Đang giao' ? 'bg-blue-100 text-blue-700' : o.status === 'Chờ lấy hàng' ? 'bg-amber-100 text-amber-700' : o.status === 'Chưa thanh toán' || o.status === 'Đang yêu cầu hủy' ? 'bg-slate-200 text-slate-700' : 'bg-rose-100 text-rose-700';
                 return `
                   <tr data-oid="${o.order_id}" class="hover:bg-brand-50/40 cursor-pointer transition">
@@ -184,8 +186,8 @@ window.OmniPages.orders = {
                     </td>
                     <td class="py-2.5 px-4 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge}">${o.status}</span></td>
                     <td class="py-2.5 px-4 text-right font-semibold text-slate-900">${Store.fmtFullVND(this.getOrderGmv(o))}</td>
-                    <td class="py-2.5 px-4 text-right text-slate-600">${o.shop_id === 'tiktok_api' ? Store.fmtFullVND(o.seller_discount || o.discount || 0) : Store.fmtFullVND(fees)}</td>
-                    <td class="py-2.5 px-4 text-right font-semibold ${o.shop_id === 'tiktok_api' ? 'text-violet-700' : (settle >= 0 ? 'text-emerald-700' : 'text-rose-600')}">${o.shop_id === 'tiktok_api' ? `${Store.fmtFullVND(o.platform_discount || 0)}<div class="text-[10px] font-normal text-slate-400">${o.source || 'TikTok'}${o.creator ? ` · @${o.creator}` : ''}</div>` : Store.fmtFullVND(settle)}</td>
+                    <td class="py-2.5 px-4 text-right text-slate-600">${o.shop_id === 'tiktok_api' ? (ttSettled ? Store.fmtFullVND(fees) : '') : Store.fmtFullVND(fees)}</td>
+                    <td class="py-2.5 px-4 text-right font-semibold ${settle >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${o.shop_id === 'tiktok_api' ? (ttSettled ? Store.fmtFullVND(settle) : '') : Store.fmtFullVND(settle)}</td>
                   </tr>
                 `;
               }).join('')}

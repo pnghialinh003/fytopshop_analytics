@@ -423,6 +423,57 @@ async function syncDailyMetrics(days = 7, options = {}) {
       affectedDates[dateStr] = true;
   }
 
+  // Kéo phí sàn & tiền quyết toán từ TikTok Finance API cho các đơn đã giao / hoàn thành / hoàn trả
+  // Chỉ cập nhật khi fin.settled === true; đơn chưa quyết toán giữ nguyên 0 (hiển thị trống trên web)
+  const existingTtById = new Map((existingDb.orders || []).filter(x => x.shop_id === 'tiktok_api').map(x => [String(x.order_id), x]));
+  const eligibleSettlementOrders = orders.filter(o => o.status === 'Hoàn thành' || o.status === 'Đã giao' || o.status === 'Hoàn trả');
+  for (let i = 0; i < eligibleSettlementOrders.length; i += 5) {
+    const chunk = eligibleSettlementOrders.slice(i, i + 5);
+    await Promise.all(chunk.map(async (ord) => {
+      try {
+        const fin = await getOrderSettlementDetail(ord.order_id);
+        if (fin && fin.settled) {
+          const isLost = ord.status === 'Đã hủy' || ord.status === 'Hoàn trả';
+          const netDeduct = isLost
+            ? Math.abs(fin.total_fees || (fin.settlement_amount < 0 ? fin.settlement_amount : 0))
+            : Math.max(0, ord.gmv - fin.settlement_amount);
+          const totalAbsFee = netDeduct > 0 ? netDeduct : Math.abs(fin.total_fees || 0);
+          if (totalAbsFee > 0) {
+            let payFee = 0, affFee = 0, svcFee = 0;
+            for (const f of fin.fee_items || []) {
+              const absAmt = Math.abs(Number(f.amount) || 0);
+              if (f.key === 'transaction_fee') payFee += absAmt;
+              else if (f.key === 'affiliate_commission') affFee += absAmt;
+              else if (f.key === 'voucher_xtra' || f.key === 'sfp_service_fee' || f.key === 'shipping_cost' || f.key === 'order_processing') svcFee += absAmt;
+            }
+            const knownSub = payFee + affFee + svcFee;
+            let fixedFee = 0;
+            if (knownSub <= totalAbsFee) {
+              fixedFee = totalAbsFee - knownSub;
+            } else {
+              const sc = totalAbsFee / knownSub;
+              payFee = Math.round(payFee * sc);
+              affFee = Math.round(affFee * sc);
+              svcFee = Math.max(0, totalAbsFee - payFee - affFee);
+            }
+            ord.fixed_fee = fixedFee;
+            ord.pay_fee = payFee;
+            ord.service_fee = svcFee;
+            ord.aff_fee = affFee;
+          }
+        }
+      } catch (_e) {
+        const prev = existingTtById.get(String(ord.order_id));
+        if (prev && ((prev.fixed_fee || 0) + (prev.pay_fee || 0) + (prev.service_fee || 0) + (prev.aff_fee || 0)) > 0) {
+          ord.fixed_fee = prev.fixed_fee || 0;
+          ord.pay_fee = prev.pay_fee || 0;
+          ord.service_fee = prev.service_fee || 0;
+          ord.aff_fee = prev.aff_fee || 0;
+        }
+      }
+    }));
+  }
+
   // Merge with existing DB orders on affected dates so partial syncs never overwrite full days
   const mergedOrderMap = new Map();
   for (const oldOrd of existingDb.orders || []) {
@@ -531,6 +582,8 @@ async function getOrderSettlementDetail(orderId) {
     bonus_cashback_service_fee_amount: { group: 'bonus_cashback', label: 'Phí dịch vụ Hoàn xu' },
     order_processing_fee_amount: { group: 'order_processing', label: 'Phí xử lý đơn hàng' },
     handling_fee_amount: { group: 'order_processing', label: 'Phí xử lý đơn hàng' },
+    vn_fix_infrastructure_fee: { group: 'order_processing', label: 'Phí xử lý đơn hàng' },
+    vn_fix_infrastructure_fee_amount: { group: 'order_processing', label: 'Phí xử lý đơn hàng' },
     mall_service_fee_amount: { group: 'mall_service_fee', label: 'Phí dịch vụ Mall' },
     dynamic_commission_amount: { group: 'dynamic_commission', label: 'Phí hoa hồng tăng thêm' },
     cofunded_promotion_service_fee_amount: { group: 'cofunded_promo', label: 'Phí dịch vụ đồng tài trợ' },
