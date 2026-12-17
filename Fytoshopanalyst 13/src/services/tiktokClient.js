@@ -167,69 +167,6 @@ async function callTikTokApi(method, apiPath, extraQuery = {}, bodyObj = null) {
 /**
  * Kéo chi phí quảng cáo GMV Max từ TikTok Marketing API (nếu đã cấu hình trong .env)
  */
-
-/**
- * Kéo chi tiết quyết toán & phí sàn theo từng đơn từ TikTok Shop Finance API (202501)
- * Yêu cầu quyền: Finance Information (seller.finance.info)
- */
-async function fetchTikTokOrderFinance(orderId, orderGmv, isLost) {
-  try {
-    const data = await callTikTokApi('GET', `/finance/202501/orders/${encodeURIComponent(orderId)}/statement_transactions`);
-    if (!data) return null;
-    const hasSettlement = data.settlement_amount !== undefined && data.settlement_amount !== null && data.settlement_amount !== '';
-    if (!hasSettlement && (!Array.isArray(data.sku_transactions) || data.sku_transactions.length === 0)) {
-      return null;
-    }
-
-    const settlement = Math.round(Number(data.settlement_amount) || 0);
-    const totalFeeTax = Math.abs(Math.round(Number(data.fee_and_tax_amount) || 0));
-    const shippingFee = Math.abs(Math.round(Number(data.shipping_cost_amount) || 0));
-
-    let affFee = 0;
-    let payFee = 0;
-    let svcFee = shippingFee;
-    for (const st of data.sku_transactions || []) {
-      const feeObj = st?.fee_tax_breakdown?.fee || {};
-      affFee += Math.abs(Math.round(Number(feeObj.affiliate_commission_amount || feeObj.affiliate_partner_commission_amount || 0)));
-      payFee += Math.abs(Math.round(Number(feeObj.transaction_fee_amount || feeObj.payment_fee_amount || 0)));
-      svcFee += Math.abs(Math.round(Number(feeObj.sfp_service_fee_amount || feeObj.shipping_fee_program_fee_amount || 0)));
-    }
-
-    // Tổng khấu trừ sao cho (orderGmv - totalDeductions) === settlement (khớp chính xác tiền quyết toán TikTok)
-    const targetDeductions = isLost
-      ? Math.max(0, settlement < 0 ? Math.abs(settlement) : (totalFeeTax + shippingFee))
-      : Math.max(0, orderGmv - settlement);
-
-    if (targetDeductions <= 0 && totalFeeTax === 0 && shippingFee === 0) {
-      return null;
-    }
-
-    const deductions = targetDeductions > 0 ? targetDeductions : (totalFeeTax + shippingFee);
-    const knownSub = affFee + payFee + svcFee;
-    let fixedFee = 0;
-    if (knownSub <= deductions) {
-      fixedFee = deductions - knownSub;
-    } else {
-      // Scale sub-fees proportionally if breakdown exceeds net deduction
-      const scale = deductions / knownSub;
-      affFee = Math.round(affFee * scale);
-      payFee = Math.round(payFee * scale);
-      svcFee = Math.max(0, deductions - affFee - payFee);
-      fixedFee = 0;
-    }
-
-    return {
-      fixed_fee: fixedFee,
-      pay_fee: payFee,
-      service_fee: svcFee,
-      aff_fee: affFee,
-      settlement_amount: settlement
-    };
-  } catch (_err) {
-    return null;
-  }
-}
-
 async function fetchTikTokAdSpendByDate(startDate, endDate) {
   const token = process.env.TIKTOK_ADS_ACCESS_TOKEN;
   const advertiserId = process.env.TIKTOK_ADVERTISER_ID;
@@ -479,32 +416,6 @@ async function syncDailyMetrics(days = 7, options = {}) {
         aff_fee: 0
       });
       affectedDates[dateStr] = true;
-  }
-
-  // Kéo tiền quyết toán & phí sàn từ TikTok Finance API cho các đơn đã giao / hoàn thành / hoàn trả (batch 5 đơn/lần)
-  const existingOrdById = new Map((existingDb.orders || []).filter(x => x.shop_id === 'tiktok_api').map(x => [String(x.order_id), x]));
-  const eligibleFinanceOrders = orders.filter(o => o.status !== 'Chưa thanh toán' && o.status !== 'Đã hủy');
-  for (let i = 0; i < eligibleFinanceOrders.length; i += 5) {
-    const chunk = eligibleFinanceOrders.slice(i, i + 5);
-    await Promise.all(chunk.map(async (ord) => {
-      const isLost = ord.status === 'Đã hủy' || ord.status === 'Hoàn trả';
-      const fin = await fetchTikTokOrderFinance(ord.order_id, ord.gmv, isLost);
-      if (fin) {
-        ord.fixed_fee = fin.fixed_fee;
-        ord.pay_fee = fin.pay_fee;
-        ord.service_fee = fin.service_fee;
-        ord.aff_fee = fin.aff_fee;
-      } else {
-        // Giữ lại phí quyết toán cũ nếu đã từng đồng bộ thành công trước đó
-        const prev = existingOrdById.get(String(ord.order_id));
-        if (prev && ((prev.fixed_fee || 0) + (prev.pay_fee || 0) + (prev.service_fee || 0) + (prev.aff_fee || 0)) > 0) {
-          ord.fixed_fee = prev.fixed_fee || 0;
-          ord.pay_fee = prev.pay_fee || 0;
-          ord.service_fee = prev.service_fee || 0;
-          ord.aff_fee = prev.aff_fee || 0;
-        }
-      }
-    }));
   }
 
   // Merge with existing DB orders on affected dates so partial syncs never overwrite full days

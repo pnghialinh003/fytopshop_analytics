@@ -148,8 +148,8 @@ window.OmniPages.orders = {
                 <th class="py-3 px-4 font-semibold">Sản phẩm</th>
                 <th class="py-3 px-4 font-semibold text-center">Trạng thái</th>
                 <th class="py-3 px-4 font-semibold text-right">GMV</th>
-                <th class="py-3 px-4 font-semibold text-right">Phí sàn / Giảm giá</th>
-                <th class="py-3 px-4 font-semibold text-right">${Store.state.filters.shop === 'tiktok_api' ? 'Quyết toán / Kênh' : 'Thực nhận / Kênh'}</th>
+                <th class="py-3 px-4 font-semibold text-right">${Store.state.filters.shop === 'tiktok_api' ? 'Giảm giá Shop' : 'Phí sàn / Giảm giá'}</th>
+                <th class="py-3 px-4 font-semibold text-right">${Store.state.filters.shop === 'tiktok_api' ? 'Trợ giá sàn · Kênh' : 'Thực nhận / Kênh'}</th>
               </tr>
             </thead>
             <tbody id="ord-tbody" class="divide-y divide-slate-100">
@@ -170,14 +170,8 @@ window.OmniPages.orders = {
                     </td>
                     <td class="py-2.5 px-4 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge}">${o.status}</span></td>
                     <td class="py-2.5 px-4 text-right font-semibold text-slate-900">${Store.fmtFullVND(o.gmv)}</td>
-                    <td class="py-2.5 px-4 text-right text-slate-600">${o.shop_id === 'tiktok_api'
-                      ? (fees > 0
-                          ? `${Store.fmtFullVND(fees)}${(o.seller_discount || o.discount) > 0 ? `<div class="text-[10px] text-slate-400">GG Shop: ${Store.fmtFullVND(o.seller_discount || o.discount)}</div>` : ''}`
-                          : `${Store.fmtFullVND(o.seller_discount || o.discount || 0)}<div class="text-[10px] text-slate-400">Giảm giá Shop</div>`)
-                      : Store.fmtFullVND(fees)}</td>
-                    <td class="py-2.5 px-4 text-right font-semibold ${o.shop_id === 'tiktok_api' ? (fees > 0 ? (settle >= 0 ? 'text-emerald-700' : 'text-rose-600') : 'text-amber-600') : (settle >= 0 ? 'text-emerald-700' : 'text-rose-600')}">${o.shop_id === 'tiktok_api'
-                      ? `${fees > 0 ? Store.fmtFullVND(settle) : (isLost ? '0đ' : '<span class="text-[11px] font-medium text-amber-600">Chờ quyết toán</span>')}<div class="text-[10px] font-normal text-slate-400">${o.source || 'TikTok'}${o.creator ? ` · @${o.creator}` : ''}</div>`
-                      : Store.fmtFullVND(settle)}</td>
+                    <td class="py-2.5 px-4 text-right text-slate-600">${o.shop_id === 'tiktok_api' ? Store.fmtFullVND(o.seller_discount || o.discount || 0) : Store.fmtFullVND(fees)}</td>
+                    <td class="py-2.5 px-4 text-right font-semibold ${o.shop_id === 'tiktok_api' ? 'text-violet-700' : (settle >= 0 ? 'text-emerald-700' : 'text-rose-600')}">${o.shop_id === 'tiktok_api' ? `${Store.fmtFullVND(o.platform_discount || 0)}<div class="text-[10px] font-normal text-slate-400">${o.source || 'TikTok'}${o.creator ? ` · @${o.creator}` : ''}</div>` : Store.fmtFullVND(settle)}</td>
                   </tr>
                 `;
               }).join('')}
@@ -279,11 +273,6 @@ window.OmniPages.orders = {
             ${o.shop_id === 'tiktok_api' ? `
               <div class="py-2 flex justify-between"><span>Giảm giá của Shop</span><span class="text-rose-600">-${Store.fmtFullVND(o.seller_discount || o.discount || 0)}</span></div>
               <div class="py-2 flex justify-between"><span>Trợ giá sàn TikTok</span><span class="text-violet-700">-${Store.fmtFullVND(o.platform_discount || 0)}</span></div>
-              <div class="py-2 flex justify-between"><span>Phí cố định sàn</span><span>-${Store.fmtFullVND(o.fixed_fee || 0)}</span></div>
-              <div class="py-2 flex justify-between"><span>Phí dịch vụ &amp; vận chuyển</span><span>-${Store.fmtFullVND(o.service_fee || 0)}</span></div>
-              <div class="py-2 flex justify-between"><span>Phí thanh toán</span><span>-${Store.fmtFullVND(o.pay_fee || 0)}</span></div>
-              ${(o.aff_fee || 0) > 0 ? `<div class="py-2 flex justify-between"><span>Hoa hồng Affiliate / KOC</span><span>-${Store.fmtFullVND(o.aff_fee)}</span></div>` : ''}
-              <div class="py-2.5 flex justify-between font-bold text-sm ${fees > 0 ? (settle >= 0 ? 'text-emerald-700' : 'text-rose-600') : 'text-amber-600'}"><span>Tiền Quyết toán thực nhận</span><span>${fees > 0 ? Store.fmtFullVND(settle) : (isLost ? '0đ' : 'Chờ quyết toán')}</span></div>
               <div class="py-2 flex justify-between"><span>Kênh phát sinh đơn</span><span class="font-semibold text-slate-800">${o.source || 'TikTok Shop'}</span></div>
               ${o.creator ? `<div class="py-2 flex justify-between"><span>KOC / Nhà sáng tạo</span><span class="font-semibold text-brand-700">@${o.creator}</span></div>` : ''}
             ` : `
