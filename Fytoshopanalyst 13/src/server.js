@@ -7,7 +7,6 @@ const cron = require('node-cron');
 const storage = require('./storage');
 const shopeeClient = require('./services/shopeeClient');
 const tiktokClient = require('./services/tiktokClient');
-const misaExporter = require('./services/misaExporter');
 const orderExporter = require('./services/orderExporter');
 
 const app = express();
@@ -265,39 +264,6 @@ app.post('/api/v1/export/orders', async (req, res) => {
   } catch (err) {
     console.error('[Export Orders]', err);
     return res.status(500).json({ ok: false, error: err.message || 'Lỗi xuất file Excel đơn hàng.' });
-  }
-});
-
-app.post('/api/v1/export/misa', async (req, res) => {
-  try {
-    const { startDate, endDate, shopIds, voucherDate, orders: clientOrders } = req.body || {};
-    const dbData = await storage.readDb();
-    const sourceOrders = (dbData.orders && dbData.orders.length > 0)
-      ? dbData.orders
-      : (Array.isArray(clientOrders) ? clientOrders : []);
-
-    const result = await misaExporter.buildMisaWorkbook({
-      orders: sourceOrders,
-      shopIds: Array.isArray(shopIds) && shopIds.length > 0 ? shopIds : ['shopee_manual', 'shopee_api', 'tiktok_api'],
-      startDate: startDate || '',
-      endDate: endDate || '',
-      voucherDate: voucherDate || ''
-    });
-
-    if (result.stats.orderCount === 0) {
-      return res.status(404).json({ ok: false, error: 'Không có đơn hàng hợp lệ nào trong khoảng ngày và gian hàng đã chọn.' });
-    }
-
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
-    res.setHeader('X-Misa-Filename', result.filename);
-    res.setHeader('X-Misa-Orders', String(result.stats.orderCount));
-    res.setHeader('X-Misa-Rows', String(result.stats.rowCount));
-    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Misa-Filename, X-Misa-Orders, X-Misa-Rows');
-    return res.send(result.buffer);
-  } catch (err) {
-    console.error('[Export MISA]', err);
-    return res.status(500).json({ ok: false, error: err.message || 'Lỗi xuất file MISA AMIS' });
   }
 });
 
