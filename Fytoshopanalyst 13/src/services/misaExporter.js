@@ -230,7 +230,7 @@ async function buildMisaWorkbook({ orders = [], shopIds, startDate, endDate, vou
       if (!o || !o.order_id) return false;
       if (!allowedShops.has(o.shop_id)) return false;
       const st = String(o.status || '').trim();
-      if (st === 'Đã hủy' || st === 'Hoàn trả') return false;
+      if (st === 'Đã hủy' || st === 'Hoàn trả' || st === 'Chưa thanh toán') return false;
       const d = String(o.time || '').slice(0, 10);
       if (startDate && d < startDate) return false;
       if (endDate && d > endDate) return false;
