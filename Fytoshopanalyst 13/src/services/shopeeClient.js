@@ -230,7 +230,7 @@ async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
     const chunk = orderSns.slice(i, i + 50);
     const det = await shopGet(shopSlot, '/api/v2/order/get_order_detail', {
       order_sn_list: chunk.join(','),
-      response_optional_fields: 'buyer_username,item_list,total_amount,payment_method,cancel_reason,order_status'
+      response_optional_fields: 'buyer_username,item_list,total_amount,payment_method,cancel_reason,order_status,pay_time'
     });
     for (const o of det.order_list || []) {
       const items = (o.item_list || []).map(it => {
@@ -269,11 +269,15 @@ async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
 
       const { dateStr, timeStr } = toVnDateTime(o.create_time || nowSec);
       const status = mapShopeeStatus(o.order_status);
+      const paidTimeStr = status === 'Chưa thanh toán'
+        ? ''
+        : (Number(o.pay_time) > 0 ? toVnDateTime(o.pay_time).timeStr : timeStr);
 
       orders.push({
         order_id: o.order_sn,
         shop_id: shopSlot,
         time: timeStr,
+        paid_time: paidTimeStr,
         customer: o.buyer_username || 'Khách Shopee',
         sku_id: items[0]?.sku_id || '-',
         product: items[0]?.product || 'Sản phẩm Shopee',
@@ -530,7 +534,7 @@ async function syncSingleOrderBySn(externalShopId, orderSn) {
 
   const det = await shopGet(shopSlot, '/api/v2/order/get_order_detail', {
     order_sn_list: String(orderSn),
-    response_optional_fields: 'buyer_username,item_list,total_amount,payment_method,cancel_reason,order_status'
+    response_optional_fields: 'buyer_username,item_list,total_amount,payment_method,cancel_reason,order_status,pay_time'
   });
   const o = (det.order_list || [])[0];
   if (!o) return { skipped: true, reason: 'Không tìm thấy đơn trên Shopee' };
@@ -567,11 +571,15 @@ async function syncSingleOrderBySn(externalShopId, orderSn) {
 
   const { dateStr, timeStr } = toVnDateTime(o.create_time || Math.floor(Date.now() / 1000));
   const status = mapShopeeStatus(o.order_status);
+  const paidTimeStr = status === 'Chưa thanh toán'
+    ? ''
+    : (Number(o.pay_time) > 0 ? toVnDateTime(o.pay_time).timeStr : timeStr);
 
   const orderObj = {
     order_id: o.order_sn,
     shop_id: shopSlot,
     time: timeStr,
+    paid_time: paidTimeStr,
     customer: o.buyer_username || 'Khách Shopee',
     sku_id: items[0]?.sku_id || '-',
     product: items[0]?.product || 'Sản phẩm Shopee',

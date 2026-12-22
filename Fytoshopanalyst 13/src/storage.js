@@ -117,6 +117,7 @@ async function readDb() {
       order_id: o.order_id,
       shop_id: o.shop_id,
       time: o.time,
+      paid_time: o.paid_time || '',
       customer: o.customer || '',
       sku_id: first.sku_id || '',
       product: first.product || '',
@@ -288,6 +289,7 @@ async function syncFullState(payload) {
         order_id: String(o.order_id),
         shop_id: String(o.shop_id || 'shopee_manual'),
         time: String(o.time || ''),
+        paid_time: String(o.paid_time || ''),
         order_date: /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : null,
         customer: String(o.customer || ''),
         source: String(o.source || ''),
@@ -305,8 +307,20 @@ async function syncFullState(payload) {
     try {
       await batchUpsert('orders', ordRows, 'order_id');
     } catch (e) {
-      if (String(e.message || '').includes('seller_discount')) {
-        await batchUpsert('orders', ordRows.map(({ seller_discount, ...rest }) => rest), 'order_id');
+      const msg = String(e.message || '');
+      if (msg.includes('paid_time') || msg.includes('seller_discount')) {
+        let fallbackRows = ordRows;
+        if (msg.includes('paid_time')) fallbackRows = fallbackRows.map(({ paid_time, ...rest }) => rest);
+        if (msg.includes('seller_discount')) fallbackRows = fallbackRows.map(({ seller_discount, ...rest }) => rest);
+        try {
+          await batchUpsert('orders', fallbackRows, 'order_id');
+        } catch (e2) {
+          if (String(e2.message || '').includes('seller_discount') || String(e2.message || '').includes('paid_time')) {
+            await batchUpsert('orders', ordRows.map(({ paid_time, seller_discount, ...rest }) => rest), 'order_id');
+          } else {
+            throw e2;
+          }
+        }
       } else {
         throw e;
       }

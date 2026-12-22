@@ -220,6 +220,12 @@ function buildOrderLines(order) {
   return lines;
 }
 
+function getOrderPaidDate(o) {
+  const pt = String((o && o.paid_time) || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(pt)) return pt;
+  return String((o && o.time) || '').slice(0, 10);
+}
+
 async function buildMisaWorkbook({ orders = [], shopIds, startDate, endDate, voucherDate }) {
   const allowedShops = Array.isArray(shopIds) && shopIds.length > 0
     ? new Set(shopIds)
@@ -231,7 +237,7 @@ async function buildMisaWorkbook({ orders = [], shopIds, startDate, endDate, vou
       if (!allowedShops.has(o.shop_id)) return false;
       const st = String(o.status || '').trim();
       if (st === 'Đã hủy' || st === 'Hoàn trả' || st === 'Chưa thanh toán') return false;
-      const d = String(o.time || '').slice(0, 10);
+      const d = getOrderPaidDate(o);
       if (startDate && d < startDate) return false;
       if (endDate && d > endDate) return false;
       return true;
@@ -240,8 +246,8 @@ async function buildMisaWorkbook({ orders = [], shopIds, startDate, endDate, vou
       const ra = SHOP_CONFIG[a.shop_id]?.orderRank || 9;
       const rb = SHOP_CONFIG[b.shop_id]?.orderRank || 9;
       if (ra !== rb) return ra - rb;
-      const ta = String(a.time || '');
-      const tb = String(b.time || '');
+      const ta = String(a.paid_time || a.time || '');
+      const tb = String(b.paid_time || b.time || '');
       if (ta !== tb) return ta.localeCompare(tb);
       return String(a.order_id).localeCompare(String(b.order_id));
     });
@@ -267,7 +273,7 @@ async function buildMisaWorkbook({ orders = [], shopIds, startDate, endDate, vou
     const cfg = SHOP_CONFIG[order.shop_id];
     if (!cfg) continue;
 
-    const orderYmd = String(order.time || '').slice(0, 10);
+    const orderYmd = getOrderPaidDate(order);
     const effectiveYmd = fixedVoucherYmd || orderYmd;
     const dateDisp = formatDdMmYyyy(effectiveYmd);
     const ddmm = formatDdMm(effectiveYmd);

@@ -357,6 +357,9 @@ async function syncDailyMetrics(days = 7, options = {}) {
   for (const order of rawOrderMap.values()) {
       const { dateStr, timeStr } = toVnDateTime(order.create_time || Math.floor(Date.now() / 1000));
       const status = mapTikTokStatus(order.status);
+      const paidTimeStr = status === 'Chưa thanh toán'
+        ? ''
+        : (Number(order.paid_time) > 0 ? toVnDateTime(order.paid_time).timeStr : timeStr);
 
       // Group duplicate line_items by sku_id
       const itemMap = new Map();
@@ -402,6 +405,7 @@ async function syncDailyMetrics(days = 7, options = {}) {
         order_id: String(order.id),
         shop_id: 'tiktok_api',
         time: timeStr,
+        paid_time: paidTimeStr,
         customer: buyer,
         sku_id: items[0]?.sku_id || '-',
         product: items[0]?.product || 'Sản phẩm TikTok Shop',

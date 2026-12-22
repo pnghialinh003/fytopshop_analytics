@@ -572,7 +572,7 @@ window.OmniPages.orders = {
           <button type="button" data-close-modal class="p-1 rounded-lg hover:bg-slate-200/70 text-slate-500">✕</button>
         </div>
         <div class="p-5 space-y-4 text-xs">
-          <p class="text-slate-600 leading-relaxed">Xuất gộp file Excel <strong>Mẫu bán hàng đa tiền tệ</strong> chuẩn nhập MISA AMIS (tự động đưa quà tặng về 0đ, giữ nguyên đơn giá sản phẩm chính và không ảnh hưởng các báo cáo trên web).</p>
+          <p class="text-slate-600 leading-relaxed">Xuất gộp file Excel <strong>Mẫu bán hàng đa tiền tệ</strong> chuẩn nhập MISA AMIS — lọc theo <strong>ngày thanh toán/xác nhận đơn</strong>, tự loại đơn Chưa thanh toán / Đã hủy / Hoàn trả, đưa quà tặng về 0đ và không ảnh hưởng báo cáo trên web.</p>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Từ ngày</label>
