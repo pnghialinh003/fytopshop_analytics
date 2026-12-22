@@ -55,10 +55,11 @@ window.OmniPages.products = {
   renderMasterCatalog(container) {
     const Store = window.OmniStore;
     const masters = Store.state.data.masterProducts || [];
+    const win = Store.getActiveTimeWindow();
 
     let sumInit = 0, sumSold = 0, sumRem = 0, lowCount = 0;
     const enriched = masters.map(m => {
-      const st = Store.getMasterStockStats(m);
+      const st = Store.getMasterStockStats(m, win);
       sumInit += st.initial;
       sumSold += st.sold;
       sumRem += st.remaining;
@@ -82,6 +83,7 @@ window.OmniPages.products = {
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div class="text-xs text-slate-500">Đã bán quy đổi 3 shop</div>
           <div class="text-xl font-bold text-brand-700 mt-1">${sumSold.toLocaleString('vi-VN')}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${win.label}</div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div class="text-xs text-slate-500">Tồn kho chung còn lại</div>
@@ -185,7 +187,8 @@ window.OmniPages.products = {
       return mShop && mQ;
     });
 
-    const enriched = filtered.map(s => ({ sku: s, ...Store.getProductStockStats(s) }));
+    const win = Store.getActiveTimeWindow();
+    const enriched = filtered.map(s => ({ sku: s, ...Store.getProductStockStats(s, win) }));
     const totalPages = Math.max(1, Math.ceil(enriched.length / PAGE_SIZE));
     const page = Math.min(Store.state.pagination.products, totalPages);
     Store.state.pagination.products = page;
@@ -213,7 +216,7 @@ window.OmniPages.products = {
                 <th class="py-3 px-3 font-semibold">Gian hàng</th>
                 <th class="py-3 px-3 font-semibold">Thuộc Sản phẩm chính</th>
                 <th class="py-3 px-3 font-semibold text-center">Hệ số</th>
-                <th class="py-3 px-3 font-semibold text-right">Đã bán</th>
+                <th class="py-3 px-3 font-semibold text-right" title="${win.label}">Đã bán (${win.label})</th>
                 <th class="py-3 px-3 font-semibold text-center">Thao tác</th>
               </tr>
             </thead>
@@ -349,67 +352,18 @@ window.OmniPages.products = {
     });
   },
 
-  getTopSellersDateWindow(Store) {
-    const pad = (n) => String(n).padStart(2, '0');
-    const toYmd = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
-    const fmtVi = (ymd) => ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '';
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const todayStr = toYmd(today);
-
-    const preset = Store.state.filters.topSellersRange || 'all';
-    if (preset === 'all') {
-      return { preset, start: '', end: '', label: 'Toàn thời gian' };
-    }
-    if (preset === 'today') {
-      return { preset, start: todayStr, end: todayStr, label: `Hôm nay (${fmtVi(todayStr)})` };
-    }
-    if (preset === 'yesterday') {
-      const y = new Date(today.getTime() - 86400000);
-      const yStr = toYmd(y);
-      return { preset, start: yStr, end: yStr, label: `Hôm qua (${fmtVi(yStr)})` };
-    }
-    if (preset === '7d' || preset === '30d') {
-      const days = preset === '7d' ? 7 : 30;
-      const s = new Date(today.getTime() - (days - 1) * 86400000);
-      const sStr = toYmd(s);
-      return { preset, start: sStr, end: todayStr, label: `${fmtVi(sStr)} – ${fmtVi(todayStr)}` };
-    }
-    if (preset === 'this_month') {
-      const sStr = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-01`;
-      return { preset, start: sStr, end: todayStr, label: `Tháng này (${fmtVi(sStr)} – ${fmtVi(todayStr)})` };
-    }
-    if (preset === 'last_month') {
-      const firstLast = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-      const lastLast = new Date(today.getFullYear(), today.getMonth(), 0);
-      const sStr = toYmd(firstLast);
-      const eStr = toYmd(lastLast);
-      return { preset, start: sStr, end: eStr, label: `Tháng trước (${fmtVi(sStr)} – ${fmtVi(eStr)})` };
-    }
-    // custom
-    const defStart = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-01`;
-    let start = Store.state.filters.topSellersStart || defStart;
-    let end = Store.state.filters.topSellersEnd || todayStr;
-    if (start && end && start > end) { const tmp = start; start = end; end = tmp; }
-    Store.state.filters.topSellersStart = start;
-    Store.state.filters.topSellersEnd = end;
-    return { preset: 'custom', start, end, label: `${fmtVi(start)} – ${fmtVi(end)}` };
-  },
-
   renderTopSellers(container) {
     const Store = window.OmniStore;
     const sf = Store.state.filters.shop;
-    const win = this.getTopSellersDateWindow(Store);
+    const win = Store.getActiveTimeWindow();
 
     const orders = (Store.state.data.orders || []).filter(o => {
       if (sf !== 'all' && o.shop_id !== sf) return false;
-      if (o.status === 'Đã hủy' || o.status === 'Hoàn trả') return false;
-      if (win.start || win.end) {
-        const d = String(o.time || '').slice(0, 10);
-        if (!d) return false;
-        if (win.start && d < win.start) return false;
-        if (win.end && d > win.end) return false;
-      }
+      if (o.status === 'Đã hủy' || o.status === 'Hoàn trả' || o.status === 'Chưa thanh toán') return false;
+      const d = String(o.time || '').slice(0, 10);
+      if (!d) return false;
+      if (win.start && d < win.start) return false;
+      if (win.end && d > win.end) return false;
       return true;
     });
 
@@ -437,29 +391,10 @@ window.OmniPages.products = {
 
     container.innerHTML = `
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 class="text-sm font-bold text-slate-900">Top 15 Sản phẩm bán chạy</h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">${win.label} · <strong>${orders.length}</strong> đơn hợp lệ (không tính hủy/hoàn)</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <select id="top-range-preset" class="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
-              <option value="all" ${win.preset === 'all' ? 'selected' : ''}>Toàn thời gian</option>
-              <option value="today" ${win.preset === 'today' ? 'selected' : ''}>Hôm nay</option>
-              <option value="yesterday" ${win.preset === 'yesterday' ? 'selected' : ''}>Hôm qua</option>
-              <option value="7d" ${win.preset === '7d' ? 'selected' : ''}>7 ngày qua</option>
-              <option value="30d" ${win.preset === '30d' ? 'selected' : ''}>30 ngày qua</option>
-              <option value="this_month" ${win.preset === 'this_month' ? 'selected' : ''}>Tháng này</option>
-              <option value="last_month" ${win.preset === 'last_month' ? 'selected' : ''}>Tháng trước</option>
-              <option value="custom" ${win.preset === 'custom' ? 'selected' : ''}>Tùy chọn ngày...</option>
-            </select>
-            ${win.preset === 'custom' ? `
-              <div class="inline-flex items-center gap-1.5">
-                <input type="date" id="top-range-start" value="${win.start}" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 text-slate-700 font-medium" />
-                <span class="text-slate-400">→</span>
-                <input type="date" id="top-range-end" value="${win.end}" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 text-slate-700 font-medium" />
-              </div>
-            ` : ''}
+            <p class="text-[11px] text-slate-500 mt-0.5">${win.label} · <strong>${orders.length}</strong> đơn hợp lệ (không tính hủy/hoàn/chưa thanh toán)</p>
           </div>
         </div>
         <div class="overflow-x-auto">
@@ -493,28 +428,6 @@ window.OmniPages.products = {
         </div>
       </div>
     `;
-
-    const presetEl = document.getElementById('top-range-preset');
-    if (presetEl) {
-      presetEl.addEventListener('change', (e) => {
-        Store.state.filters.topSellersRange = e.target.value;
-        this.renderTopSellers(container);
-      });
-    }
-    const startEl = document.getElementById('top-range-start');
-    const endEl = document.getElementById('top-range-end');
-    if (startEl) {
-      startEl.addEventListener('change', (e) => {
-        Store.state.filters.topSellersStart = e.target.value;
-        this.renderTopSellers(container);
-      });
-    }
-    if (endEl) {
-      endEl.addEventListener('change', (e) => {
-        Store.state.filters.topSellersEnd = e.target.value;
-        this.renderTopSellers(container);
-      });
-    }
   },
 
   openMasterModal(editIdx) {

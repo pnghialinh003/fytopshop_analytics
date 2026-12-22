@@ -55,7 +55,7 @@ window.OmniApp = (function () {
     const titleEl = document.getElementById('top-bar-title');
     if (titleEl) titleEl.textContent = PAGE_TITLES[Store.state.activePage] || 'Fyto Ecom';
 
-    const hideTime = Store.state.activePage === 'products' || Store.state.activePage === 'customers' || Store.state.activePage === 'reports';
+    const hideTime = Store.state.activePage === 'customers' || Store.state.activePage === 'reports';
     if (tf) tf.classList.toggle('hidden', hideTime);
     if (bar) bar.classList.remove('lg:hidden');
   }

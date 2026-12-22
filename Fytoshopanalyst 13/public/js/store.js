@@ -184,15 +184,19 @@ window.OmniStore = (function () {
       customers: 1,
       marketing: 1
     },
-    filters: {
+    filters: (() => {
+      const _now = new Date();
+      const _pad = (n) => String(n).padStart(2, '0');
+      const _today = `${_now.getFullYear()}-${_pad(_now.getMonth() + 1)}-${_pad(_now.getDate())}`;
+      return {
       shop: 'all',
-      timeMode: 'yesterday',
+      timeMode: 'today',
       orderType: 'placed',
-      rangeStart: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
-      rangeEnd: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
-      selectedDate: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
-      selectedMonth: String(new Date(Date.now() - 86400000).getMonth() + 1).padStart(2, '0'),
-      selectedYear: String(new Date(Date.now() - 86400000).getFullYear()),
+      rangeStart: _today,
+      rangeEnd: _today,
+      selectedDate: _today,
+      selectedMonth: _pad(_now.getMonth() + 1),
+      selectedYear: String(_now.getFullYear()),
       orderSearch: '',
       orderStatus: 'all',
       productSearch: '',
@@ -203,7 +207,8 @@ window.OmniStore = (function () {
       custSeg: 'all',
       custSort: 'gmv',
       mktChannel: 'all'
-    },
+      };
+    })(),
     charts: {}
   };
 
@@ -574,14 +579,24 @@ window.OmniStore = (function () {
     return best;
   }
 
-  function getSoldBySkuMap() {
+  function getSoldBySkuMap(win) {
     const cache = getSkuCache();
-    if (cache.soldBySku) return cache.soldBySku;
+    const start = win && win.start ? String(win.start) : '';
+    const end = win && win.end ? String(win.end) : '';
+    const rangeKey = `${start}|${end}`;
+    if (!cache.soldBySkuByRange) cache.soldBySkuByRange = new Map();
+    if (cache.soldBySkuByRange.has(rangeKey)) return cache.soldBySkuByRange.get(rangeKey);
     const soldMap = new Map();
     const orders = state.data.orders || [];
     for (let i = 0; i < orders.length; i++) {
       const o = orders[i];
       if (o.status === 'Đã hủy' || o.status === 'Hoàn trả' || o.status === 'Chưa thanh toán') continue;
+      if (start || end) {
+        const d = String(o.time || '').slice(0, 10);
+        if (!d) continue;
+        if (start && d < start) continue;
+        if (end && d > end) continue;
+      }
       if (Array.isArray(o.items) && o.items.length > 0) {
         for (let j = 0; j < o.items.length; j++) {
           const it = o.items[j];
@@ -593,13 +608,13 @@ window.OmniStore = (function () {
         if (matched) soldMap.set(matched, (soldMap.get(matched) || 0) + (Number(o.qty) || 1));
       }
     }
-    cache.soldBySku = soldMap;
+    cache.soldBySkuByRange.set(rangeKey, soldMap);
     return soldMap;
   }
 
-  function getProductSoldQty(sku) {
+  function getProductSoldQty(sku, win) {
     if (!sku) return 0;
-    return getSoldBySkuMap().get(sku) || 0;
+    return getSoldBySkuMap(win).get(sku) || 0;
   }
 
   function detectPackQty(name, variant) {
@@ -619,16 +634,19 @@ window.OmniStore = (function () {
     return 1;
   }
 
-  function getMasterStockStats(master) {
+  function getMasterStockStats(master, win) {
     const linked = state.data.skus.filter(s => s.master_id === master.id);
     let sold = 0;
+    let soldAllTime = 0;
     const byShop = { shopee_api: 0, shopee_manual: 0, tiktok_api: 0 };
 
     for (const s of linked) {
       const pack = Math.max(1, Math.round(Number(s.pack_qty) || 1));
-      const rawSold = getProductSoldQty(s);
+      const rawSold = getProductSoldQty(s, win);
+      const rawSoldAll = win ? getProductSoldQty(s) : rawSold;
       const eq = rawSold * pack;
       sold += eq;
+      soldAllTime += rawSoldAll * pack;
       if (byShop[s.shop_id] !== undefined) byShop[s.shop_id] += eq;
     }
 
@@ -636,17 +654,19 @@ window.OmniStore = (function () {
     return {
       initial,
       sold,
-      remaining: initial - sold,
+      soldAllTime,
+      remaining: initial - soldAllTime,
       linkedCount: linked.length,
       byShop
     };
   }
 
-  function getProductStockStats(sku) {
+  function getProductStockStats(sku, win) {
     const initial = Math.max(0, Math.round(Number(sku.stock_initial ?? sku.stock ?? 0) || 0));
-    const sold = getProductSoldQty(sku);
-    const remaining = initial - sold;
-    return { initial, sold, remaining };
+    const sold = getProductSoldQty(sku, win);
+    const soldAllTime = win ? getProductSoldQty(sku) : sold;
+    const remaining = initial - soldAllTime;
+    return { initial, sold, soldAllTime, remaining };
   }
 
   function upsertOrder(ord) {
