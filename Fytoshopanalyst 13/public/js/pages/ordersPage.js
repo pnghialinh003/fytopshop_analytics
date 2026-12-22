@@ -598,7 +598,7 @@ window.OmniPages.orders = {
 
           <div class="mb-4 pb-3 border-b border-slate-100">
             <div class="flex items-center justify-between text-xs font-semibold text-slate-600 mb-2">
-              <span>Bóc tách 4 loại phí sàn</span>
+              <span>Chi tiết</span>
               <span class="text-[11px] font-normal text-slate-400">Tính trên đơn đã quyết toán</span>
             </div>
             <div class="space-y-2 text-xs">
