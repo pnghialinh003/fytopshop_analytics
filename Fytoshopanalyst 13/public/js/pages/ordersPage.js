@@ -13,6 +13,8 @@ window.OmniPages.orders = {
     'Hoàn thành': 'bg-emerald-100 text-emerald-700',
     'Đã giao': 'bg-teal-100 text-teal-700',
     'Đang giao': 'bg-blue-100 text-blue-700',
+    'Chờ xử lý': 'bg-amber-100 text-amber-700',
+    'Đã xử lý': 'bg-sky-100 text-sky-700',
     'Chờ lấy hàng': 'bg-amber-100 text-amber-700',
     'Chưa thanh toán': 'bg-slate-200 text-slate-700',
     'Đang yêu cầu hủy': 'bg-slate-200 text-slate-700'
@@ -162,7 +164,8 @@ window.OmniPages.orders = {
             <input id="ord-search" type="text" value="${this.escHtml(Store.state.filters.orderSearch || '')}" placeholder="Tìm mã đơn, khách, sản phẩm..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-56" />
             <select id="ord-status" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 text-slate-700">
               <option value="all" ${st === 'all' ? 'selected' : ''}>Mọi trạng thái</option>
-              <option value="Chờ lấy hàng" ${st === 'Chờ lấy hàng' ? 'selected' : ''}>Chờ lấy hàng</option>
+              <option value="Chờ xử lý" ${st === 'Chờ xử lý' ? 'selected' : ''}>Chờ xử lý</option>
+              <option value="Đã xử lý" ${st === 'Đã xử lý' ? 'selected' : ''}>Đã xử lý</option>
               <option value="Đang giao" ${st === 'Đang giao' ? 'selected' : ''}>Đang giao</option>
               <option value="Đã giao" ${st === 'Đã giao' ? 'selected' : ''}>Đã giao</option>
               <option value="Hoàn thành" ${st === 'Hoàn thành' ? 'selected' : ''}>Hoàn thành</option>
@@ -474,7 +477,8 @@ window.OmniPages.orders = {
   renderCancelSummary(container, orders) {
     const Store = window.OmniStore;
     const byStatus = {
-      'Chờ lấy hàng': [0, 0],
+      'Chờ xử lý': [0, 0],
+      'Đã xử lý': [0, 0],
       'Đang giao': [0, 0],
       'Đã giao': [0, 0],
       'Hoàn thành': [0, 0],

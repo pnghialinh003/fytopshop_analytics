@@ -172,9 +172,9 @@ function mapShopeeStatus(raw) {
   const s = String(raw || '').trim().toUpperCase();
   const STATUS_MAP = {
     UNPAID: 'Chưa thanh toán',
-    READY_TO_SHIP: 'Chờ lấy hàng',
-    PROCESSED: 'Chờ lấy hàng',
-    RETRY_SHIP: 'Chờ lấy hàng',
+    READY_TO_SHIP: 'Chờ xử lý',
+    PROCESSED: 'Đã xử lý',
+    RETRY_SHIP: 'Chờ xử lý',
     SHIPPED: 'Đang giao',
     TO_CONFIRM_RECEIVE: 'Đã giao',
     COMPLETED: 'Hoàn thành',

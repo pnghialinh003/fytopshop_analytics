@@ -157,7 +157,7 @@ window.OmniPages.reports = (function () {
     if (filterId === 'cancel_return') return st === 'Đã hủy' || st === 'Hoàn trả';
     if (filterId === 'cancelled') return st === 'Đã hủy';
     if (filterId === 'returned') return st === 'Hoàn trả';
-    if (filterId === 'processing') return st === 'Chờ lấy hàng' || st === 'Đang giao' || st === 'Đã giao' || st === 'Đang yêu cầu hủy';
+    if (filterId === 'processing') return st === 'Chờ xử lý' || st === 'Đã xử lý' || st === 'Chờ lấy hàng' || st === 'Đang giao' || st === 'Đã giao' || st === 'Đang yêu cầu hủy';
     return true;
   }
 

@@ -236,10 +236,10 @@ function mapTikTokStatus(raw) {
   const s = String(raw || '').trim().toUpperCase();
   const MAP = {
     UNPAID: 'Chưa thanh toán',
-    ON_HOLD: 'Chờ lấy hàng',
-    AWAITING_SHIPMENT: 'Chờ lấy hàng',
-    AWAITING_COLLECTION: 'Chờ lấy hàng',
-    PARTIALLY_SHIPPING: 'Chờ lấy hàng',
+    ON_HOLD: 'Chờ xử lý',
+    AWAITING_SHIPMENT: 'Chờ xử lý',
+    AWAITING_COLLECTION: 'Đã xử lý',
+    PARTIALLY_SHIPPING: 'Đã xử lý',
     IN_TRANSIT: 'Đang giao',
     DELIVERED: 'Đã giao',
     COMPLETED: 'Hoàn thành',
