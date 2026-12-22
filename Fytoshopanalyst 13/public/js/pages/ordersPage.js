@@ -482,37 +482,83 @@ window.OmniPages.orders = {
       'Hoàn trả': [0, 0]
     };
     const reasons = {};
-    let fFixed = 0, fSvc = 0, fPay = 0;
-    let ttSellerDisc = 0, ttPlatDisc = 0, ttFees = 0, ttVideoOrders = 0, ttCount = 0;
+    let fFixed = 0, fSvc = 0, fPay = 0, fAff = 0;
+    let totalSellerDisc = 0;
+    let validCount = 0, validGmv = 0;
+    let settledCount = 0, settledGmv = 0, settledNet = 0;
+    let lostCount = 0;
 
     orders.forEach((o) => {
       if (!byStatus[o.status]) byStatus[o.status] = [0, 0];
+      const gmv = this.getOrderGmv(o);
       byStatus[o.status][0] += 1;
-      byStatus[o.status][1] += this.getOrderGmv(o);
-      if (o.shop_id === 'tiktok_api') {
-        ttCount += 1;
-        ttSellerDisc += (Number(o.seller_discount ?? o.discount ?? 0) || 0);
-        ttPlatDisc += (Number(o.platform_discount) || 0);
-        ttFees += this.getOrderFees(o);
-        if (String(o.source || '').toLowerCase().includes('video')) ttVideoOrders += 1;
-      } else {
-        fFixed += Number(o.fixed_fee) || 0;
-        fSvc += Number(o.service_fee) || 0;
-        fPay += Number(o.pay_fee) || 0;
+      byStatus[o.status][1] += gmv;
+
+      const isLost = o.status === 'Đã hủy' || o.status === 'Hoàn trả';
+      const isUnpaid = o.status === 'Chưa thanh toán';
+      const fixed = Number(o.fixed_fee) || 0;
+      const svc = Number(o.service_fee) || 0;
+      const pay = Number(o.pay_fee) || 0;
+      const aff = Number(o.aff_fee) || 0;
+      const orderFee = fixed + svc + pay + aff;
+
+      fFixed += fixed;
+      fSvc += svc;
+      fPay += pay;
+      fAff += aff;
+
+      if (!isLost && !isUnpaid) {
+        validCount += 1;
+        validGmv += gmv;
+        totalSellerDisc += (Number(o.seller_discount ?? o.discount ?? 0) || 0);
       }
-      if (o.status === 'Đã hủy' || o.status === 'Hoàn trả') {
+
+      if (orderFee > 0) {
+        settledCount += 1;
+        if (!isLost) settledGmv += gmv;
+        settledNet += isLost ? -orderFee : (gmv - orderFee);
+      }
+
+      if (isLost) {
+        lostCount += 1;
         const r = o.cancel_reason || 'Không ghi rõ lý do';
         reasons[r] = (reasons[r] || 0) + 1;
       }
     });
 
-    const isTikTokOnly = Store.state.filters.shop === 'tiktok_api' || (orders.length > 0 && ttCount === orders.length);
+    const totalOrders = orders.length;
+    const totalFees = fFixed + fSvc + fPay + fAff;
+    const feeRate = settledGmv > 0 ? (totalFees / settledGmv) * 100 : null;
+    const netRate = settledGmv > 0 ? (settledNet / settledGmv) * 100 : null;
+    const discRate = validGmv > 0 ? (totalSellerDisc / validGmv) * 100 : null;
+    const lostRate = totalOrders > 0 ? (lostCount / totalOrders) * 100 : 0;
+    const fmtPct = (v) => (v === null || !Number.isFinite(v) ? '—' : `${v.toFixed(1)}%`);
+
+    const feeBreakdown = [
+      { label: 'Phí cố định / Hoa hồng sàn', val: fFixed, bar: 'bg-orange-400', dot: 'bg-orange-400' },
+      { label: 'Phí dịch vụ (Voucher Xtra, SFP, xử lý...)', val: fSvc, bar: 'bg-amber-400', dot: 'bg-amber-400' },
+      { label: 'Phí giao dịch / Thanh toán', val: fPay, bar: 'bg-blue-400', dot: 'bg-blue-400' },
+      { label: 'Hoa hồng Affiliate (KOC)', val: fAff, bar: 'bg-violet-400', dot: 'bg-violet-400' }
+    ];
+
+    const shopFilter = Store.state.filters.shop || 'all';
+    const shopTitle = shopFilter === 'tiktok_api'
+      ? 'Chi phí đơn TikTok Shop &amp; Lý do hủy'
+      : shopFilter === 'shopee_manual'
+        ? 'Chi phí đơn Shopee Mall &amp; Lý do hủy'
+        : shopFilter === 'shopee_api'
+          ? 'Chi phí đơn Shopee Thường &amp; Lý do hủy'
+          : 'Chi phí đơn hàng &amp; Lý do hủy phổ biến';
+
     const topReasons = Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 6);
 
     container.innerHTML = `
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h3 class="text-sm font-bold text-slate-900 mb-3">Phân bổ Đơn hàng theo Trạng thái</h3>
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-900">Phân bổ Đơn hàng theo Trạng thái</h3>
+            <span class="text-xs text-slate-500">${totalOrders} đơn</span>
+          </div>
           <div class="divide-y divide-slate-100 text-xs sm:text-sm">
             ${Object.entries(byStatus).map(([k, [cnt, gmv]]) => `
               <div class="py-2.5 flex items-center justify-between">
@@ -527,24 +573,64 @@ window.OmniPages.orders = {
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h3 class="text-sm font-bold text-slate-900 mb-3">${isTikTokOnly ? 'Chi phí đơn TikTok &amp; Lý do hủy phổ biến' : 'Bóc tách Phí sàn &amp; Lý do hủy phổ biến'}</h3>
-          ${isTikTokOnly ? `
-            <div class="grid grid-cols-3 gap-2 mb-3 text-center">
-              <div class="p-2.5 rounded-xl bg-rose-50"><div class="text-[11px] text-rose-700">Giảm giá Shop</div><div class="text-sm font-bold text-rose-900 mt-0.5">${Store.fmtVND(ttSellerDisc)}</div></div>
-              <div class="p-2.5 rounded-xl bg-violet-50"><div class="text-[11px] text-violet-700">Trợ giá TikTok</div><div class="text-sm font-bold text-violet-900 mt-0.5">${Store.fmtVND(ttPlatDisc)}</div></div>
-              <div class="p-2.5 rounded-xl bg-indigo-50"><div class="text-[11px] text-indigo-700">Đơn từ Video</div><div class="text-sm font-bold text-indigo-900 mt-0.5">${ttVideoOrders} đơn</div></div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h3 class="text-sm font-bold text-slate-900">${shopTitle}</h3>
+            <span class="text-[11px] text-slate-500 shrink-0">${settledCount}/${validCount} đơn đã có phí</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 mb-4 text-center">
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-100/80">
+              <div class="text-[11px] text-amber-800 font-medium">Tổng phí sàn</div>
+              <div class="text-sm font-bold text-amber-950 mt-0.5">${Store.fmtVND(totalFees)}</div>
+              <div class="text-[10px] text-amber-700 mt-0.5">${feeRate !== null ? `${fmtPct(feeRate)} GMV đã QT` : 'Chưa quyết toán'}</div>
             </div>
-            ${ttFees > 0 ? `<div class="mb-3 px-3 py-2 rounded-xl bg-amber-50/80 text-[11px] text-amber-900 flex items-center justify-between"><span>Tổng phí sàn TikTok (các đơn đã quyết toán)</span><strong>${Store.fmtVND(ttFees)}</strong></div>` : ''}
-          ` : `
-            <div class="grid grid-cols-3 gap-2 mb-3 text-center">
-              <div class="p-2.5 rounded-xl bg-orange-50"><div class="text-[11px] text-orange-700">Phí cố định</div><div class="text-sm font-bold text-orange-900 mt-0.5">${Store.fmtVND(fFixed)}</div></div>
-              <div class="p-2.5 rounded-xl bg-amber-50"><div class="text-[11px] text-amber-700">Phí dịch vụ</div><div class="text-sm font-bold text-amber-900 mt-0.5">${Store.fmtVND(fSvc)}</div></div>
-              <div class="p-2.5 rounded-xl bg-blue-50"><div class="text-[11px] text-blue-700">Phí giao dịch</div><div class="text-sm font-bold text-blue-900 mt-0.5">${Store.fmtVND(fPay)}</div></div>
+            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-100/80">
+              <div class="text-[11px] text-rose-800 font-medium">Giảm giá Shop</div>
+              <div class="text-sm font-bold text-rose-950 mt-0.5">${Store.fmtVND(totalSellerDisc)}</div>
+              <div class="text-[10px] text-rose-700 mt-0.5">${discRate !== null ? `${fmtPct(discRate)} GMV hợp lệ` : '—'}</div>
             </div>
-            ${ttCount > 0 ? `<div class="mb-3 px-3 py-2 rounded-xl bg-violet-50/70 text-[11px] text-violet-800 flex flex-wrap items-center justify-between gap-2"><span>TikTok · Giảm giá Shop: <strong>${Store.fmtVND(ttSellerDisc)}</strong></span><span>Trợ giá: <strong>${Store.fmtVND(ttPlatDisc)}</strong></span>${ttFees > 0 ? `<span>Phí đã QT: <strong>${Store.fmtVND(ttFees)}</strong></span>` : ''}</div>` : ''}
-          `}
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100/80">
+              <div class="text-[11px] text-emerald-800 font-medium">Thực nhận sau phí</div>
+              <div class="text-sm font-bold ${settledNet < 0 ? 'text-rose-700' : 'text-emerald-950'} mt-0.5">${settledCount > 0 ? Store.fmtVND(settledNet) : '—'}</div>
+              <div class="text-[10px] text-emerald-700 mt-0.5">${netRate !== null ? `${fmtPct(netRate)} GMV đã QT` : 'Chưa quyết toán'}</div>
+            </div>
+          </div>
+
+          <div class="mb-4 pb-3 border-b border-slate-100">
+            <div class="flex items-center justify-between text-xs font-semibold text-slate-600 mb-2">
+              <span>Bóc tách 4 loại phí sàn</span>
+              <span class="text-[11px] font-normal text-slate-400">Tính trên đơn đã quyết toán</span>
+            </div>
+            <div class="space-y-2 text-xs">
+              ${feeBreakdown.map((f) => {
+                const shareOfFee = totalFees > 0 ? Math.min(100, (f.val / totalFees) * 100) : 0;
+                const pctGmv = settledGmv > 0 ? (f.val / settledGmv) * 100 : null;
+                return `
+                  <div>
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="flex items-center gap-1.5 text-slate-700 truncate">
+                        <span class="w-2 h-2 rounded-full ${f.dot} shrink-0"></span>
+                        <span class="truncate">${f.label}</span>
+                      </span>
+                      <span class="shrink-0 text-right">
+                        <strong class="text-slate-900">${Store.fmtVND(f.val)}</strong>
+                        <span class="text-[11px] text-slate-400 ml-1">${pctGmv !== null && f.val > 0 ? `(${fmtPct(pctGmv)})` : ''}</span>
+                      </span>
+                    </div>
+                    <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden mt-1">
+                      <div class="h-full ${f.bar} rounded-full" style="width: ${shareOfFee.toFixed(1)}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
           <div class="space-y-1.5 text-xs">
-            <div class="font-semibold text-slate-600">Top lý do hủy / hoàn:</div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-slate-600">Top lý do hủy / hoàn:</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${lostCount > 0 ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-500'}">${lostCount} đơn · ${lostRate.toFixed(1)}%</span>
+            </div>
             ${topReasons.length === 0 ? `<p class="text-slate-400">Chưa có dữ liệu đơn hủy.</p>` : topReasons.map(([r, c]) => `
               <div class="flex justify-between gap-2 py-1 border-b border-slate-100">
                 <span class="text-slate-700 truncate">${this.escHtml(r)}</span>
