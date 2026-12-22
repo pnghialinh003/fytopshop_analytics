@@ -77,16 +77,23 @@ window.OmniPages.orders = {
     const { PAGE_SIZE } = window.OmniConfig;
     const sub = Store.state.subTabs.orders || 'ledger';
     const allOrders = Store.getFilteredOrders();
+    const sf = Store.state.filters.shop || 'all';
+    const pendingPrepCount = (Store.state.data.orders || []).filter((o) =>
+      (sf === 'all' || o.shop_id === sf) && (o.status === 'Chờ xử lý' || o.status === 'Chờ lấy hàng')
+    ).length;
 
     root.innerHTML = `
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Quản lý Đơn hàng</h1>
-          <p class="text-xs text-slate-500">Tổng cộng <strong>${allOrders.length}</strong> mã đơn hàng trong kỳ đã chọn</p>
+          <p class="text-xs text-slate-500">${sub === 'prep'
+            ? `Phiếu nhặt hàng xuyên ngày (không cắt theo khung thời gian) · <strong>${pendingPrepCount}</strong> đơn đang chờ xử lý`
+            : `Tổng cộng <strong>${allOrders.length}</strong> mã đơn hàng trong kỳ đã chọn`}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex bg-slate-200/70 p-1 rounded-xl" id="orders-subtabs">
             <button type="button" data-sub="ledger" class="subtab-btn ${sub === 'ledger' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Sổ Đơn hàng</button>
+            <button type="button" data-sub="prep" class="subtab-btn ${sub === 'prep' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition inline-flex items-center gap-1.5">Chuẩn bị hàng${pendingPrepCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-white">${pendingPrepCount}</span>` : ''}</button>
             <button type="button" data-sub="cancels" class="subtab-btn ${sub === 'cancels' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Hủy / Hoàn &amp; Chi phí đơn</button>
           </div>
           <button type="button" id="btn-export-orders-raw" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition">
@@ -124,6 +131,8 @@ window.OmniPages.orders = {
     const body = document.getElementById('orders-sub-body');
     if (sub === 'ledger') {
       this.renderLedger(body, allOrders, PAGE_SIZE);
+    } else if (sub === 'prep') {
+      this.renderPrepSummary(body);
     } else {
       this.renderCancelSummary(body, allOrders);
     }
@@ -472,6 +481,366 @@ window.OmniPages.orders = {
           liveBox.innerHTML = `<div class="p-3 text-rose-600">Không kết nối được máy chủ để tải dữ liệu quyết toán.</div>`;
         });
     }
+  },
+
+  renderPrepSummary(container) {
+    const Store = window.OmniStore;
+    const sf = Store.state.filters.shop || 'all';
+    const mode = Store.state.filters.prepMode || 'pending'; // 'pending' | 'processed' | 'both'
+
+    const allShopOrders = (Store.state.data.orders || []).filter((o) => sf === 'all' || o.shop_id === sf);
+    const pendingList = allShopOrders.filter((o) => o.status === 'Chờ xử lý' || o.status === 'Chờ lấy hàng');
+    const processedList = allShopOrders.filter((o) => o.status === 'Đã xử lý');
+
+    const prepOrders = (mode === 'processed'
+      ? processedList
+      : mode === 'both'
+        ? [...pendingList, ...processedList]
+        : pendingList
+    ).slice().sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+
+    const byShopOrders = { shopee_api: 0, shopee_manual: 0, tiktok_api: 0 };
+    const masterById = new Map((Store.state.data.masterProducts || []).map((m) => [m.id, m]));
+    const masterPick = new Map();
+    const unmappedPick = new Map();
+
+    prepOrders.forEach((o) => {
+      if (byShopOrders[o.shop_id] !== undefined) byShopOrders[o.shop_id] += 1;
+      const lines = (Array.isArray(o.items) && o.items.length > 0)
+        ? o.items
+        : [{ sku_id: o.sku_id, product: o.product, variant: '', qty: o.qty || 1 }];
+
+      lines.forEach((it) => {
+        const rawQty = Math.max(1, Number(it.qty) || 1);
+        const matchedSku = Store.findMatchingSku ? Store.findMatchingSku(o.shop_id, it.sku_id, it.product, it.variant) : null;
+        const master = matchedSku && matchedSku.master_id ? masterById.get(matchedSku.master_id) : null;
+        if (master) {
+          const pack = Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1));
+          const units = rawQty * pack;
+          if (!masterPick.has(master.id)) {
+            masterPick.set(master.id, {
+              id: master.id,
+              code: master.code || '-',
+              name: master.name || 'Sản phẩm chính',
+              unit: master.unit || 'Hộp',
+              total: 0,
+              byShop: { shopee_api: 0, shopee_manual: 0, tiktok_api: 0 },
+              orderIds: new Set()
+            });
+          }
+          const rec = masterPick.get(master.id);
+          rec.total += units;
+          if (rec.byShop[o.shop_id] !== undefined) rec.byShop[o.shop_id] += units;
+          rec.orderIds.add(o.order_id);
+        } else {
+          const uKey = `${o.shop_id}||${it.product || ''}||${it.variant || ''}`;
+          if (!unmappedPick.has(uKey)) {
+            unmappedPick.set(uKey, {
+              shop_id: o.shop_id,
+              product: it.product || 'Sản phẩm chưa rõ tên',
+              variant: it.variant || '',
+              qty: 0,
+              orderIds: new Set()
+            });
+          }
+          const u = unmappedPick.get(uKey);
+          u.qty += rawQty;
+          u.orderIds.add(o.order_id);
+        }
+      });
+    });
+
+    const masterRows = Array.from(masterPick.values()).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    const unmappedRows = Array.from(unmappedPick.values()).sort((a, b) => b.qty - a.qty);
+    const totalMasterUnits = masterRows.reduce((s, r) => s + r.total, 0);
+    const totalUnmappedQty = unmappedRows.reduce((s, r) => s + r.qty, 0);
+    const oldestTime = prepOrders.length > 0 ? String(prepOrders[0].time || '').slice(0, 16) : '';
+    const newestTime = prepOrders.length > 0 ? String(prepOrders[prepOrders.length - 1].time || '').slice(0, 16) : '';
+
+    const modeLabel = mode === 'processed'
+      ? 'Đã xử lý (chờ shipper lấy)'
+      : mode === 'both'
+        ? 'Chờ xử lý + Đã xử lý'
+        : 'Chờ xử lý (cần nhặt hàng)';
+
+    container.innerHTML = `
+      <div class="space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex bg-slate-100 p-1 rounded-xl text-xs" id="prep-mode-tabs">
+              <button type="button" data-pmode="pending" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'pending' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Chờ xử lý (${pendingList.length})</button>
+              <button type="button" data-pmode="processed" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'processed' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Đã xử lý (${processedList.length})</button>
+              <button type="button" data-pmode="both" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'both' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Tất cả (${pendingList.length + processedList.length})</button>
+            </div>
+            ${oldestTime ? `<span class="text-[11px] text-slate-500">Đơn từ <strong>${this.escHtml(oldestTime)}</strong> → <strong>${this.escHtml(newestTime)}</strong></span>` : ''}
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-prep-sync-fast" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Đồng bộ nhanh (Hôm qua → Hôm nay)
+            </button>
+            <button type="button" id="btn-prep-print" ${prepOrders.length === 0 ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs font-semibold shadow-sm transition">
+              <i data-lucide="printer" class="w-3.5 h-3.5"></i> In phiếu nhặt hàng
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs text-slate-500">Tổng số đơn</div>
+            <div class="text-2xl font-bold ${mode === 'pending' ? 'text-amber-600' : 'text-sky-700'} mt-1">${prepOrders.length} <span class="text-xs font-medium text-slate-400">đơn</span></div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${modeLabel}</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs text-slate-500">Phân bổ 3 gian hàng</div>
+            <div class="mt-1.5 space-y-0.5 text-xs">
+              <div class="flex justify-between"><span class="text-orange-600 font-medium">Shopee Thường</span><strong>${byShopOrders.shopee_api} đơn</strong></div>
+              <div class="flex justify-between"><span class="text-red-600 font-medium">Shopee Mall</span><strong>${byShopOrders.shopee_manual} đơn</strong></div>
+              <div class="flex justify-between"><span class="text-slate-800 font-medium">TikTok Shop</span><strong>${byShopOrders.tiktok_api} đơn</strong></div>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs text-slate-500">Tổng SL Sản phẩm chính</div>
+            <div class="text-2xl font-bold text-brand-700 mt-1">${totalMasterUnits.toLocaleString('vi-VN')}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${masterRows.length} mã SP chính (đã nhân combo)</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs text-slate-500">Mã sàn chưa gắn SP chính</div>
+            <div class="text-2xl font-bold ${unmappedRows.length > 0 ? 'text-rose-600' : 'text-emerald-600'} mt-1">${totalUnmappedQty.toLocaleString('vi-VN')}</div>
+            <div class="text-[11px] ${unmappedRows.length > 0 ? 'text-rose-500' : 'text-emerald-600'} mt-0.5">${unmappedRows.length > 0 ? `${unmappedRows.length} phân loại cần kiểm tra` : 'Tất cả đã gắn SP chính'}</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Phiếu nhặt hàng theo Sản phẩm chính</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">Tự động cộng dồn từ 3 sàn và nhân sẵn hệ số combo (×2, ×3...)</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm border-collapse">
+              <thead>
+                <tr class="bg-slate-50 text-slate-500 text-[11px] uppercase border-b border-slate-200">
+                  <th class="py-3 px-4 font-semibold">Mã SP chính</th>
+                  <th class="py-3 px-4 font-semibold">Tên Sản phẩm chính</th>
+                  <th class="py-3 px-3 font-semibold text-right">Shopee Thường</th>
+                  <th class="py-3 px-3 font-semibold text-right">Shopee Mall</th>
+                  <th class="py-3 px-3 font-semibold text-right">TikTok Shop</th>
+                  <th class="py-3 px-4 font-semibold text-right">Tổng cần lấy</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${masterRows.length === 0 ? `
+                  <tr><td colspan="6" class="py-10 text-center text-slate-400">${prepOrders.length === 0 ? 'Không có đơn hàng nào ở trạng thái này.' : 'Các đơn hiện tại chưa gắn mã Sản phẩm chính — xem mục bên dưới.'}</td></tr>
+                ` : masterRows.map((r) => `
+                  <tr class="hover:bg-slate-50">
+                    <td class="py-3 px-4 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">${this.escHtml(r.code)}</td>
+                    <td class="py-3 px-4 font-medium text-slate-900">${this.escHtml(r.name)}</td>
+                    <td class="py-3 px-3 text-right text-slate-600">${r.byShop.shopee_api || '—'}</td>
+                    <td class="py-3 px-3 text-right text-slate-600">${r.byShop.shopee_manual || '—'}</td>
+                    <td class="py-3 px-3 text-right text-slate-600">${r.byShop.tiktok_api || '—'}</td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-700">${r.total.toLocaleString('vi-VN')} ${this.escHtml(r.unit)}</span>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        ${unmappedRows.length > 0 ? `
+          <div class="bg-amber-50/60 rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
+            <div class="p-4 border-b border-amber-200/80 flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-amber-900">Sản phẩm sàn chưa gắn Sản phẩm chính</h3>
+                <p class="text-[11px] text-amber-700 mt-0.5">Nhớ lấy thêm các món này khi nhặt hàng, hoặc vào <strong>Sản phẩm → Danh mục sàn &amp; Quy đổi</strong> để gắn SP chính.</p>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-200 text-amber-900">${totalUnmappedQty} sp</span>
+            </div>
+            <div class="overflow-x-auto bg-white">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr class="bg-amber-50/40 text-slate-500 text-[11px] uppercase border-b border-slate-200">
+                    <th class="py-2.5 px-4 font-semibold">Gian hàng</th>
+                    <th class="py-2.5 px-4 font-semibold">Tên sản phẩm &amp; Phân loại trên sàn</th>
+                    <th class="py-2.5 px-4 font-semibold text-right">Số lượng đặt</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${unmappedRows.map((u) => {
+                    const meta = Store.SHOPS[u.shop_id] || Store.SHOPS.shopee_manual;
+                    return `
+                      <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-4 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeText}">${meta.name}</span></td>
+                        <td class="py-2.5 px-4 text-slate-800">${this.escHtml(u.product)}${u.variant ? ` <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">${this.escHtml(u.variant)}</span>` : ''}</td>
+                        <td class="py-2.5 px-4 text-right font-bold text-amber-800">${u.qty}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Danh sách ${prepOrders.length} đơn hàng (${modeLabel})</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">Sắp xếp từ đơn đặt sớm nhất (đơn từ tối hôm trước lên đầu) · Bấm vào dòng để xem chi tiết đơn</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-50 text-slate-500 text-[11px] uppercase border-b border-slate-200">
+                  <th class="py-2.5 px-4 font-semibold">Mã đơn</th>
+                  <th class="py-2.5 px-3 font-semibold">Thời gian đặt</th>
+                  <th class="py-2.5 px-3 font-semibold">Gian hàng</th>
+                  <th class="py-2.5 px-3 font-semibold">Sản phẩm</th>
+                  <th class="py-2.5 px-3 font-semibold text-center">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="prep-orders-tbody" class="divide-y divide-slate-100">
+                ${prepOrders.length === 0 ? `<tr><td colspan="5" class="py-8 text-center text-slate-400">Không có đơn hàng nào.</td></tr>` : prepOrders.map((o) => {
+                  const meta = Store.SHOPS[o.shop_id] || Store.SHOPS.shopee_manual;
+                  const badge = this.STATUS_BADGES[o.status] || 'bg-slate-100 text-slate-700';
+                  const itemsHtml = (Array.isArray(o.items) && o.items.length > 0)
+                    ? o.items.map((it) => `<div>${this.escHtml(it.product || '')}${it.variant ? ` <span class="text-slate-400">[${this.escHtml(it.variant)}]</span>` : ''} <strong class="text-slate-900">×${it.qty || 1}</strong></div>`).join('')
+                    : `<div>${this.escHtml(o.product || '')} <strong class="text-slate-900">×${o.qty || 1}</strong></div>`;
+                  return `
+                    <tr class="hover:bg-slate-50 cursor-pointer" data-prep-oid="${this.escHtml(o.order_id)}">
+                      <td class="py-2.5 px-4 font-mono font-semibold text-brand-700 whitespace-nowrap">${this.escHtml(o.order_id)}</td>
+                      <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">${this.escHtml(String(o.time || '').slice(0, 16))}</td>
+                      <td class="py-2.5 px-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeText}">${meta.name}</span></td>
+                      <td class="py-2.5 px-3 text-slate-700 max-w-md">${itemsHtml}</td>
+                      <td class="py-2.5 px-3 text-center whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${badge}">${this.escHtml(o.status)}</span></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+
+    const modeTabs = document.getElementById('prep-mode-tabs');
+    if (modeTabs) {
+      modeTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-pmode]');
+        if (!btn) return;
+        Store.state.filters.prepMode = btn.dataset.pmode;
+        this.renderPrepSummary(container);
+      });
+    }
+
+    const prepTbody = document.getElementById('prep-orders-tbody');
+    if (prepTbody) {
+      prepTbody.addEventListener('click', (e) => {
+        const tr = e.target.closest('tr[data-prep-oid]');
+        if (!tr) return;
+        this.openOrderDetailModal(tr.dataset.prepOid);
+      });
+    }
+
+    const syncBtn = document.getElementById('btn-prep-sync-fast');
+    if (syncBtn) {
+      syncBtn.addEventListener('click', async () => {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        const todayStr = fmt(now);
+        const yestStr = fmt(new Date(now.getTime() - 86400000));
+        const shopsToSync = sf === 'all' ? ['shopee_manual', 'shopee_api', 'tiktok_api'] : [sf];
+
+        syncBtn.disabled = true;
+        const origHtml = syncBtn.innerHTML;
+        syncBtn.textContent = 'Đang đồng bộ...';
+
+        let okCount = 0;
+        const errs = [];
+        for (const sid of shopsToSync) {
+          try {
+            const resp = await fetch(`/api/v1/sync/${sid}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ days: 2, startDate: yestStr, endDate: todayStr })
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || 'Lỗi đồng bộ');
+            okCount += 1;
+          } catch (err) {
+            errs.push(`${Store.SHOPS[sid]?.name || sid}: ${err.message}`);
+          }
+        }
+
+        if (Store.initCloudSync) await Store.initCloudSync(() => window.OmniApp.renderCurrentPage());
+        if (okCount > 0) {
+          Store.showToast(`Đã đồng bộ nhanh ${okCount}/${shopsToSync.length} shop (Hôm qua → Hôm nay)!`);
+        }
+        if (errs.length > 0) {
+          Store.showToast(`Chưa đồng bộ được: ${errs.join(' · ')}`, 'error');
+        }
+        syncBtn.disabled = false;
+        syncBtn.innerHTML = origHtml;
+      });
+    }
+
+    const printBtn = document.getElementById('btn-prep-print');
+    if (printBtn) {
+      printBtn.addEventListener('click', () => {
+        this.printPrepList({ modeLabel, prepOrders, byShopOrders, masterRows, unmappedRows, oldestTime, newestTime });
+      });
+    }
+  },
+
+  printPrepList({ modeLabel, prepOrders, byShopOrders, masterRows, unmappedRows, oldestTime, newestTime }) {
+    const Store = window.OmniStore;
+    const nowStr = new Date().toLocaleString('vi-VN');
+    const win = window.open('', '_blank', 'width=860,height=720');
+    if (!win) {
+      Store.showToast('Trình duyệt đang chặn cửa sổ in. Hãy cho phép popup và thử lại.', 'error');
+      return;
+    }
+    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Phiếu nhặt hàng - Fyto Ecom</title>
+      <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; padding: 24px; font-size: 13px; }
+        h1 { font-size: 18px; margin: 0 0 4px; }
+        .meta { color: #475569; font-size: 12px; margin-bottom: 16px; }
+        .stats { display: flex; gap: 16px; margin-bottom: 16px; padding: 10px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+        th, td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
+        th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; }
+        .num { text-align: right; }
+        .bold { font-weight: 700; }
+        @media print { body { padding: 0; } }
+      </style></head><body>
+      <h1>PHIẾU NHẶT HÀNG — FYTO ECOM</h1>
+      <div class="meta">Trạng thái: <strong>${this.escHtml(modeLabel)}</strong> · In lúc: ${this.escHtml(nowStr)}${oldestTime ? ` · Đơn từ ${this.escHtml(oldestTime)} đến ${this.escHtml(newestTime)}` : ''}</div>
+      <div class="stats">
+        <div><strong>Tổng đơn:</strong> ${prepOrders.length}</div>
+        <div><strong>Shopee Thường:</strong> ${byShopOrders.shopee_api}</div>
+        <div><strong>Shopee Mall:</strong> ${byShopOrders.shopee_manual}</div>
+        <div><strong>TikTok Shop:</strong> ${byShopOrders.tiktok_api}</div>
+      </div>
+      <h3>1. Sản phẩm chính cần lấy</h3>
+      <table><thead><tr><th>Mã SP</th><th>Tên Sản phẩm chính</th><th class="num">Shopee Thường</th><th class="num">Shopee Mall</th><th class="num">TikTok</th><th class="num">Tổng cần lấy</th></tr></thead><tbody>
+        ${masterRows.length === 0 ? '<tr><td colspan="6">Không có sản phẩm chính nào.</td></tr>' : masterRows.map((r) => `<tr>
+          <td>${this.escHtml(r.code)}</td><td>${this.escHtml(r.name)}</td>
+          <td class="num">${r.byShop.shopee_api || ''}</td><td class="num">${r.byShop.shopee_manual || ''}</td><td class="num">${r.byShop.tiktok_api || ''}</td>
+          <td class="num bold">${r.total} ${this.escHtml(r.unit)}</td>
+        </tr>`).join('')}
+      </tbody></table>
+      ${unmappedRows.length > 0 ? `<h3>2. Sản phẩm sàn chưa gắn SP chính</h3><table><thead><tr><th>Gian hàng</th><th>Tên sản phẩm trên sàn</th><th class="num">SL</th></tr></thead><tbody>
+        ${unmappedRows.map((u) => `<tr><td>${this.escHtml(Store.SHOPS[u.shop_id]?.name || u.shop_id)}</td><td>${this.escHtml(u.product)}${u.variant ? ` [${this.escHtml(u.variant)}]` : ''}</td><td class="num bold">${u.qty}</td></tr>`).join('')}
+      </tbody></table>` : ''}
+      <script>window.onload = function(){ window.print(); };</script>
+      </body></html>`);
+    win.document.close();
   },
 
   renderCancelSummary(container, orders) {
