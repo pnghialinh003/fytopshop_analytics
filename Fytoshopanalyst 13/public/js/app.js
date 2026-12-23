@@ -1,25 +1,154 @@
 /**
- * APP CONTROLLER — Điều hướng Left Sidebar, Reset lọc Gian hàng theo từng trang, Modal & Bootstrap
+ * APP CONTROLLER — Điều hướng Left Sidebar Xổ Dọc, Breadcrumb, Segmented Shop Control, Modal & Bootstrap
  */
 window.OmniApp = (function () {
   const Store = window.OmniStore;
 
-  const PAGE_TITLES = {
-    overview: 'Tổng quan Gian hàng',
-    orders: 'Quản lý Đơn hàng',
-    analytics: 'Phân tích bán hàng',
-    product_analytics: 'Phân tích Sản phẩm chính',
-    products: 'Quản lý Sản phẩm & Tồn kho',
-    customers: 'Khách hàng & Mua lại',
-    marketing: 'Quảng cáo & KOC',
-    reports: 'Báo cáo',
-    import: 'Nhập dữ liệu & Kết nối API'
-  };
+  const SIDEBAR_MENU = [
+    {
+      section: 'BÁO CÁO & PHÂN TÍCH',
+      items: [
+        { id: 'overview', label: 'Tổng Quan', icon: 'layout-dashboard', children: [] },
+        {
+          id: 'orders',
+          label: 'Đơn Hàng',
+          icon: 'receipt',
+          subTabKey: 'orders',
+          children: [
+            { id: 'ledger', label: 'Số Đơn Hàng' },
+            { id: 'prep', label: 'Chuẩn Bị Hàng' },
+            { id: 'cancels', label: 'Hủy / Hoàn & Chi Phí Đơn' }
+          ]
+        },
+        {
+          id: 'analytics',
+          label: 'Phân Tích Bán Hàng',
+          icon: 'trending-up',
+          subTabKey: 'analytics',
+          children: [
+            { id: 'funnel', label: 'Phễu & Lưu Lượng' },
+            { id: 'channels', label: 'Nguồn Doanh Thu' },
+            { id: 'daily', label: 'Nhật Ký Ngày' }
+          ]
+        },
+        {
+          id: 'product_analytics',
+          label: 'Phân Tích Sản Phẩm',
+          icon: 'package-search',
+          subTabKey: 'productAnalytics',
+          children: [
+            { id: 'table', label: 'Bảng SL & Doanh Số' },
+            { id: 'charts', label: 'Biểu Đồ & Xu Hướng' }
+          ]
+        },
+        {
+          id: 'marketing',
+          label: 'Quảng Cáo & KOC',
+          icon: 'megaphone',
+          subTabKey: 'marketing',
+          children: [
+            { id: 'ledger', label: 'Chiến Dịch & Chi Phí' },
+            { id: 'golden_hours', label: 'Khung Giờ Vàng & Tối Ưu' },
+            { id: 'charts', label: 'Biểu Đồ Hiệu Quả' }
+          ]
+        }
+      ]
+    },
+    {
+      section: 'QUẢN LÝ & DỮ LIỆU',
+      items: [
+        {
+          id: 'products',
+          label: 'Sản Phẩm',
+          icon: 'package',
+          subTabKey: 'products',
+          children: [
+            { id: 'master', label: 'Sản Phẩm Chính' },
+            { id: 'catalog', label: 'Danh Mục Sàn & Quy Đổi' },
+            { id: 'top', label: 'Top Bán Chạy' }
+          ]
+        },
+        {
+          id: 'customers',
+          label: 'Khách Hàng & Mua Lại',
+          icon: 'users',
+          subTabKey: 'customers',
+          children: [
+            { id: 'all', label: 'Danh Sách Khách Hàng' },
+            { id: 'care', label: 'Cần Chăm Sóc' }
+          ]
+        },
+        { id: 'reports', label: 'Báo Cáo', icon: 'file-bar-chart-2', children: [] }
+      ]
+    }
+  ];
+
+  const openGroups = new Set(['marketing', 'orders']);
+
+  function findMenuItem(pageKey) {
+    for (const sec of SIDEBAR_MENU) {
+      for (const it of sec.items) {
+        if (it.id === pageKey) return it;
+      }
+    }
+    return null;
+  }
+
+  function getActiveSubKey(item) {
+    if (!item || !item.children || !item.children.length) return '';
+    const stKey = item.subTabKey;
+    const val = stKey && Store.state.subTabs ? Store.state.subTabs[stKey] : '';
+    if (val && item.children.some(c => c.id === val)) return val;
+    return item.children[0].id;
+  }
+
+  function renderSidebar() {
+    const nav = document.getElementById('sidebar-nav');
+    if (!nav) return;
+    const activePage = Store.state.activePage || 'overview';
+
+    nav.innerHTML = SIDEBAR_MENU.map((sec, sIdx) => `
+      <p class="px-3 ${sIdx === 0 ? 'pt-1' : 'pt-4'} pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">${sec.section}</p>
+      ${sec.items.map(it => {
+        const hasKids = it.children && it.children.length > 0;
+        const isOpen = openGroups.has(it.id);
+        const isAct = activePage === it.id;
+        const curSub = hasKids ? getActiveSubKey(it) : '';
+        return `
+          <div>
+            <button type="button" data-parent="${it.id}" class="nav-parent ${isAct && !hasKids ? 'active-parent' : ''} ${isAct && hasKids ? 'text-brand-700 font-semibold bg-brand-50/60' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'} w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="${it.icon}" class="w-4 h-4 shrink-0 ${isAct ? 'text-brand-600' : 'text-slate-400'}"></i>
+                <span class="truncate">${it.label}</span>
+              </span>
+              ${hasKids ? `<i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 shrink-0 nav-chevron ${isOpen ? 'open' : ''}"></i>` : ''}
+            </button>
+            ${hasKids ? `
+              <div class="submenu-wrap ${isOpen ? 'max-h-60 opacity-100 mt-1' : 'max-h-0 opacity-0'}">
+                <div class="pl-7 space-y-0.5 py-0.5">
+                  ${it.children.map(ch => {
+                    const actCh = isAct && curSub === ch.id;
+                    return `
+                      <button type="button" data-page="${it.id}" data-sub="${ch.id}" class="nav-child ${actCh ? 'active-child' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100/70'} w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition text-left">
+                        <span class="truncate">${ch.label}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('')}
+    `).join('');
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
 
   function renderShopSelectHtml(mode = 'auto') {
     const cur = Store.state.filters.shop || 'all';
     const shops = [
-      { id: 'all', label: 'Tất cả 3 Shop', dot: '' },
+      { id: 'all', label: 'Tất Cả 3 Shop', dot: '' },
       { id: 'shopee_api', label: 'Shopee Thường', dot: 'bg-orange-500' },
       { id: 'shopee_manual', label: 'Shopee Mall', dot: 'bg-amber-500' },
       { id: 'tiktok_api', label: 'TikTok Shop', dot: 'bg-slate-900' }
@@ -33,27 +162,35 @@ window.OmniApp = (function () {
 
     if (mode === 'compact') return selectHtml;
 
-    const pillsHtml = `
-      <div class="hidden md:flex flex-wrap items-center gap-1.5" data-page-shop-pills>
+    const segHtml = `
+      <div class="hidden md:inline-flex flex-wrap items-center bg-slate-200/70 p-1 rounded-xl gap-0.5" data-page-shop-pills>
         ${shops.map(s => {
           const act = cur === s.id;
           const cls = act
-            ? 'px-3 py-1.5 rounded-full text-xs font-semibold bg-brand-600 text-white shadow-sm transition flex items-center gap-1.5'
-            : 'px-3 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition flex items-center gap-1.5';
-          const dot = s.dot ? `<span class="w-2 h-2 rounded-full ${act ? 'bg-white' : s.dot}"></span>` : '';
+            ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition inline-flex items-center gap-1.5'
+            : 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition inline-flex items-center gap-1.5';
+          const dot = s.dot ? `<span class="w-2 h-2 rounded-full ${s.dot}"></span>` : '';
           return `<button type="button" data-shop-btn="${s.id}" class="${cls}">${dot}${s.label}</button>`;
         }).join('')}
       </div>
     `;
 
-    return `${pillsHtml}${selectHtml}`;
+    return `${segHtml}${selectHtml}`;
   }
 
   function syncTimeFilterVisibility() {
     const tf = document.getElementById('global-time-filter');
     const bar = document.getElementById('top-bar');
     const titleEl = document.getElementById('top-bar-title');
-    if (titleEl) titleEl.textContent = PAGE_TITLES[Store.state.activePage] || 'Fyto Ecom';
+
+    if (titleEl) {
+      const parent = findMenuItem(Store.state.activePage);
+      const activeSub = getActiveSubKey(parent);
+      const child = parent && parent.children ? parent.children.find(c => c.id === activeSub) : null;
+      titleEl.innerHTML = child
+        ? `<span class="text-slate-400 font-medium truncate">${parent.label}</span><i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-300 shrink-0"></i><span class="font-bold text-slate-900 truncate">${child.label}</span>`
+        : `<span class="font-bold text-slate-900 truncate">${parent ? parent.label : 'Fyto Ecom'}</span>`;
+    }
 
     const hideTime = Store.state.activePage === 'customers' || Store.state.activePage === 'reports';
     if (tf) tf.classList.toggle('hidden', hideTime);
@@ -62,6 +199,11 @@ window.OmniApp = (function () {
 
   function renderCurrentPage() {
     Store.destroyCharts();
+    const curItem = findMenuItem(Store.state.activePage);
+    if (curItem && curItem.children && curItem.children.length > 0) {
+      openGroups.add(curItem.id);
+    }
+    renderSidebar();
     syncTimeFilterVisibility();
     syncTimeUI();
     const root = document.getElementById('page-root');
@@ -69,7 +211,7 @@ window.OmniApp = (function () {
     pageModule.render(root);
 
     root.querySelectorAll('[data-goto-page]').forEach(el => {
-      el.addEventListener('click', () => navigateTo(el.dataset.gotoPage));
+      el.addEventListener('click', () => navigateTo(el.dataset.gotoPage, el.dataset.gotoSub));
     });
 
     root.querySelectorAll('[data-page-shop-pills]').forEach(wrap => {
@@ -81,8 +223,8 @@ window.OmniApp = (function () {
         Store.state.pagination.dailyLog = 1;
         Store.state.pagination.products = 1;
         Store.state.pagination.productAnalytics = 1;
-    Store.state.pagination.customers = 1;
-    Store.state.pagination.marketing = 1;
+        Store.state.pagination.customers = 1;
+        Store.state.pagination.marketing = 1;
         renderCurrentPage();
       });
     });
@@ -94,8 +236,8 @@ window.OmniApp = (function () {
         Store.state.pagination.dailyLog = 1;
         Store.state.pagination.products = 1;
         Store.state.pagination.productAnalytics = 1;
-    Store.state.pagination.customers = 1;
-    Store.state.pagination.marketing = 1;
+        Store.state.pagination.customers = 1;
+        Store.state.pagination.marketing = 1;
         renderCurrentPage();
       });
     });
@@ -104,10 +246,24 @@ window.OmniApp = (function () {
     if (typeof lucide !== 'undefined') lucide.createIcons();
   }
 
-  function navigateTo(pageKey) {
+  function navigateTo(pageKey, subKey) {
+    const isSamePage = Store.state.activePage === pageKey;
     Store.state.activePage = pageKey;
-    // Reset chọn gian hàng về mặc định mỗi khi chuyển trang
-    Store.state.filters.shop = 'all';
+
+    const item = findMenuItem(pageKey);
+    if (item && item.subTabKey) {
+      if (subKey) {
+        Store.state.subTabs[item.subTabKey] = subKey;
+      } else if (!Store.state.subTabs[item.subTabKey] && item.children && item.children.length) {
+        Store.state.subTabs[item.subTabKey] = item.children[0].id;
+      }
+      openGroups.add(pageKey);
+    }
+
+    // Reset chọn gian hàng về mặc định chỉ khi chuyển sang trang cha khác (giữ nguyên shop khi chuyển mục con)
+    if (!isSamePage) {
+      Store.state.filters.shop = 'all';
+    }
     Store.state.pagination.orders = 1;
     Store.state.pagination.dailyLog = 1;
     Store.state.pagination.products = 1;
@@ -115,11 +271,6 @@ window.OmniApp = (function () {
     Store.state.pagination.customers = 1;
     Store.state.pagination.marketing = 1;
 
-    document.querySelectorAll('#sidebar-nav .nav-item').forEach(btn => {
-      const active = btn.dataset.page === pageKey;
-      btn.classList.toggle('active', active);
-      btn.classList.toggle('text-slate-600', !active);
-    });
     closeDrawerOnNavigate();
     renderCurrentPage();
   }
@@ -166,7 +317,6 @@ window.OmniApp = (function () {
     const isSidebarVisible = isDesktop()
       ? !sb.classList.contains('sidebar-desktop-collapsed')
       : !sb.classList.contains('-translate-x-full');
-    // Khi sidebar đang mở -> hiện icon đóng (3 gạch + <); khi đang đóng -> hiện 3 dấu gạch ngang
     icClose.classList.toggle('hidden', !isSidebarVisible);
     icOpen.classList.toggle('hidden', isSidebarVisible);
     if (btn) btn.title = isSidebarVisible ? 'Thu gọn thanh menu' : 'Mở thanh menu';
@@ -223,7 +373,6 @@ window.OmniApp = (function () {
     root.innerHTML = '';
   }
 
-
   function openApiModal() {
     const conn = Store.state.connected || {};
     const rows = [
@@ -242,7 +391,7 @@ window.OmniApp = (function () {
     openModal(`
       <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900">Kết nối</h3>
+          <h3 class="text-sm font-bold text-slate-900">Kết Nối</h3>
           <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
         <div class="p-5 space-y-3 text-xs">
@@ -384,10 +533,37 @@ window.OmniApp = (function () {
   }
 
   function init() {
-    document.getElementById('sidebar-nav').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-page]');
-      if (btn) navigateTo(btn.dataset.page);
-    });
+    const sidebarNav = document.getElementById('sidebar-nav');
+    if (sidebarNav) {
+      sidebarNav.addEventListener('click', (e) => {
+        const subBtn = e.target.closest('button[data-sub]');
+        if (subBtn) {
+          openGroups.add(subBtn.dataset.page);
+          navigateTo(subBtn.dataset.page, subBtn.dataset.sub);
+          return;
+        }
+        const parentBtn = e.target.closest('button[data-parent]');
+        if (parentBtn) {
+          const pid = parentBtn.dataset.parent;
+          const item = findMenuItem(pid);
+          if (item && item.children && item.children.length > 0) {
+            if (openGroups.has(pid) && Store.state.activePage === pid) {
+              openGroups.delete(pid);
+              renderSidebar();
+            } else {
+              openGroups.add(pid);
+              if (Store.state.activePage !== pid) {
+                navigateTo(pid, getActiveSubKey(item));
+              } else {
+                renderSidebar();
+              }
+            }
+          } else {
+            navigateTo(pid);
+          }
+        }
+      });
+    }
 
     document.getElementById('btn-open-sidebar').addEventListener('click', toggleSidebar);
     try { if (localStorage.getItem(SIDEBAR_KEY) === '1' && isDesktop()) document.getElementById('left-sidebar').classList.add('sidebar-desktop-collapsed'); } catch (_e) {}
@@ -405,7 +581,7 @@ window.OmniApp = (function () {
     syncTimeUI();
     renderCurrentPage();
     if (new URLSearchParams(window.location.search).get('tiktok_ads_connected') === '1') {
-      Store.showToast('Kết nối TikTok Ads & GMV Max thành công! Mở Kết nối → Cập nhật để kéo dữ liệu chi phí Ads.');
+      Store.showToast('Kết nối TikTok Ads & GMV Max thành công! Mở Kết Nối → Cập nhật để kéo dữ liệu chi phí Ads.');
       try { window.history.replaceState({}, '', window.location.pathname); } catch (_e) {}
     }
     if (Store.initCloudSync) Store.initCloudSync(() => renderCurrentPage());

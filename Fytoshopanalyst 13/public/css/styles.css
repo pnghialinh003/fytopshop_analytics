@@ -27,25 +27,55 @@ table, .tabular-nums, .kpi-card {
   transition: transform 0.22s ease, width 0.22s ease, opacity 0.18s ease;
 }
 
-.nav-item {
+.nav-parent {
   position: relative;
-  color: #475569;
   font-weight: 500;
 }
 
-.nav-item:hover {
-  background-color: #f1f5f9;
-  color: #0f172a;
-}
-
-.nav-item.active {
+.nav-parent.active-parent {
   background-color: var(--fyto-brand-soft);
   color: #1d4ed8;
   font-weight: 600;
-  box-shadow: inset 3px 0 0 #2563eb;
 }
 
-/* Subtab segmented control */
+.nav-child {
+  font-weight: 500;
+}
+
+.nav-child.active-child {
+  background-color: var(--fyto-brand-soft);
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.submenu-wrap {
+  overflow: hidden;
+  transition: max-height 0.2s ease, opacity 0.18s ease;
+}
+
+.nav-chevron {
+  transition: transform 0.18s ease;
+}
+
+.nav-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* Hide legacy horizontal subtab bars & duplicate page H1 (replaced by nested sidebar + top bar breadcrumb) */
+#an-subtabs,
+#cust-subtabs,
+#mkt-subtabs,
+#orders-subtabs,
+#pa-subtabs,
+#prod-subtabs {
+  display: none !important;
+}
+
+#page-root > div:first-child h1 {
+  display: none !important;
+}
+
+/* Subtab segmented control (for any remaining internal switches) */
 .subtab-btn {
   transition: all 0.15s ease;
 }
@@ -79,8 +109,11 @@ table, .tabular-nums, .kpi-card {
   box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.08);
 }
 
-/* Refined tables */
+/* Refined tables with sticky header */
 table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   letter-spacing: 0.03em;
   background-color: #f8fafc;
 }
