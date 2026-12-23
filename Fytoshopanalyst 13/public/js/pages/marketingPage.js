@@ -66,6 +66,7 @@ window.OmniPages.marketing = {
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex bg-slate-200/70 p-1 rounded-xl" id="mkt-subtabs">
             <button type="button" data-sub="ledger" class="subtab-btn ${sub === 'ledger' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Chiến dịch &amp; Chi phí</button>
+            <button type="button" data-sub="golden_hours" class="subtab-btn ${sub === 'golden_hours' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Khung giờ vàng &amp; Tối ưu</button>
             <button type="button" data-sub="charts" class="subtab-btn ${sub === 'charts' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Biểu đồ Hiệu quả</button>
           </div>
           <div class="relative" id="add-mkt-wrap">
@@ -153,7 +154,8 @@ window.OmniPages.marketing = {
     }
 
     const body = document.getElementById('mkt-sub-body');
-    if (sub === 'charts') this.renderCharts(body, logs);
+    if (sub === 'golden_hours') this.renderGoldenHours(body, logs);
+    else if (sub === 'charts') this.renderCharts(body, logs);
     else this.renderLedger(body, logs);
   },
 
@@ -280,6 +282,469 @@ window.OmniPages.marketing = {
         window.OmniApp.renderCurrentPage();
       }
     });
+  },
+
+
+  _hourlyCache: {},
+  _hourlyMode: 'roas',
+
+  extractOrderHour(o) {
+    const raw = String(o.time || o.paid_time || '');
+    const m = raw.match(/(?:T|\s)(\d{2}):/);
+    if (!m) return -1;
+    const h = Number(m[1]);
+    return (h >= 0 && h <= 23) ? h : -1;
+  },
+
+  renderGoldenHours(container, logs) {
+    const Store = window.OmniStore;
+    const win = Store.getActiveTimeWindow();
+    const sf = Store.state.filters.shop || 'all';
+
+    // 1. Optimization KPIs from current window data
+    const totalSpend = logs.reduce((s, l) => s + (Number(l.spend) || 0), 0);
+    const totalAdsRev = logs.reduce((s, l) => s + (Number(l.revenue) || 0), 0);
+    const roas = totalSpend > 0 ? totalAdsRev / totalSpend : 0;
+
+    const isCancelled = (st) => st === 'Đã hủy' || st === 'Trả hàng/Hoàn tiền';
+    const allOrders = Store.getFilteredOrders ? Store.getFilteredOrders() : [];
+    const validOrders = allOrders.filter(o => !isCancelled(o.status));
+    const cancelledOrders = allOrders.filter(o => isCancelled(o.status));
+
+    const shopRecs = Store.getFilteredRecords();
+    const aggRec = Store.aggregateRecords(shopRecs);
+    const totalShopGmv = aggRec.gmv || validOrders.reduce((s, o) => s + (Number(o.gmv) || 0), 0);
+    const totalPlatformFee = validOrders.reduce((s, o) => s + (Number(o.fixed_fee) || 0) + (Number(o.pay_fee) || 0) + (Number(o.service_fee) || 0) + (Number(o.aff_fee) || 0), 0);
+
+    // Estimate COGS & gross margin for Break-even ROAS
+    const masterById = new Map((Store.state.data.masterProducts || []).map(m => [m.id, m]));
+    let totalCogs = 0;
+    let cogsCoveredGmv = 0;
+    for (const o of validOrders) {
+      const items = Array.isArray(o.items) && o.items.length ? o.items : [{ sku_id: o.sku_id, product: o.product, variant: '', qty: o.qty || 1, gmv: o.gmv || 0 }];
+      let ordCogs = 0;
+      for (const it of items) {
+        if (Store.isGiftItem && Store.isGiftItem(it.product, it.variant)) continue;
+        const skuObj = Store.findMatchingSku ? Store.findMatchingSku(o.shop_id, it.sku_id, it.product, it.variant) : null;
+        const master = skuObj && skuObj.master_id ? masterById.get(skuObj.master_id) : null;
+        const unitCogs = Number(master?.cogs ?? skuObj?.cogs ?? 0) || 0;
+        const packQty = Number(skuObj?.pack_qty) || (Store.detectPackQty ? Store.detectPackQty(it.product, it.variant) : 1) || 1;
+        if (unitCogs > 0) ordCogs += unitCogs * (Number(it.qty) || 1) * packQty;
+      }
+      if (ordCogs > 0) {
+        totalCogs += ordCogs;
+        cogsCoveredGmv += Number(o.gmv) || 0;
+      }
+    }
+    const feeRate = totalShopGmv > 0 ? (totalPlatformFee / totalShopGmv) : 0.14;
+    const cogsRate = cogsCoveredGmv > 0 ? (totalCogs / cogsCoveredGmv) : 0.45;
+    const contribMargin = Math.max(0.12, Math.min(0.85, 1 - feeRate - cogsRate));
+    const breakEvenRoas = +(1 / contribMargin).toFixed(2);
+    const tacos = totalShopGmv > 0 ? (totalSpend / totalShopGmv) * 100 : 0;
+    const paidShare = totalShopGmv > 0 ? Math.min(100, (totalAdsRev / totalShopGmv) * 100) : 0;
+    const organicShare = Math.max(0, 100 - paidShare);
+    const estProfitAfterAds = totalShopGmv - totalPlatformFee - totalCogs - totalSpend;
+
+    const tacosBadge = tacos === 0
+      ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500">Chưa có chi phí</span>'
+      : tacos <= 15
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">Khỏe mạnh (≤15%)</span>'
+        : tacos <= 25
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700">Cân bằng (15–25%)</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700">Chi phí cao (&gt;25%)</span>';
+
+    const roasOk = roas >= breakEvenRoas;
+    const roasBadge = roas === 0
+      ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500">Chưa có ROAS</span>'
+      : roasOk
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">Có lãi (+${(roas - breakEvenRoas).toFixed(2)}x)</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700">Dưới hòa vốn</span>`;
+
+    // 2. Real Order 24-hour distribution
+    const ordHours = Array.from({ length: 24 }, (_, h) => ({
+      hour: h,
+      label: `${String(h).padStart(2, '0')}h`,
+      validCount: 0,
+      cancelCount: 0,
+      gmv: 0
+    }));
+    for (const o of validOrders) {
+      const h = this.extractOrderHour(o);
+      if (h >= 0) {
+        ordHours[h].validCount += 1;
+        ordHours[h].gmv += Number(o.gmv) || 0;
+      }
+    }
+    for (const o of cancelledOrders) {
+      const h = this.extractOrderHour(o);
+      if (h >= 0) ordHours[h].cancelCount += 1;
+    }
+    const topOrdHours = [...ordHours].filter(x => x.gmv > 0).sort((a, b) => b.gmv - a.gmv).slice(0, 3);
+    const topOrdHourSet = new Set(topOrdHours.map(x => x.hour));
+
+    container.innerHTML = `
+      <div class="space-y-5">
+        <!-- 4 Optimization KPI Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-slate-500">TACOS (Ads / Tổng GMV)</span>
+              ${tacosBadge}
+            </div>
+            <div class="text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">${tacos.toFixed(1)}%</div>
+            <div class="text-[11px] text-slate-400 mt-1">Chi phí Ads ${Store.fmtVND(totalSpend)} / GMV ${Store.fmtVND(totalShopGmv)}</div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-slate-500">ROAS thực tế vs. Hòa vốn</span>
+              ${roasBadge}
+            </div>
+            <div class="flex items-baseline gap-2 mt-1.5">
+              <span class="text-2xl font-bold ${roasOk ? 'text-emerald-700' : 'text-slate-900'} tabular-nums">${roas.toFixed(2)}x</span>
+              <span class="text-xs text-slate-400">hòa vốn ~${breakEvenRoas}x</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-1">Biên đóng góp ước tính ${(contribMargin * 100).toFixed(0)}% sau phí &amp; giá vốn</div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-slate-500">Tự nhiên vs. Quảng cáo</span>
+              <span class="text-[11px] font-semibold text-brand-700 tabular-nums">${paidShare.toFixed(0)}% Paid</span>
+            </div>
+            <div class="text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">${organicShare.toFixed(0)}% <span class="text-xs font-medium text-slate-400">Organic</span></div>
+            <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden mt-2 flex">
+              <div class="bg-emerald-500 h-full" style="width:${organicShare.toFixed(1)}%"></div>
+              <div class="bg-brand-600 h-full" style="width:${paidShare.toFixed(1)}%"></div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-slate-500">Lãi ước tính sau Phí &amp; Ads</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${validOrders.length} đơn hợp lệ</span>
+            </div>
+            <div class="text-2xl font-bold ${estProfitAfterAds >= 0 ? 'text-emerald-700' : 'text-rose-600'} mt-1.5 tabular-nums">${Store.fmtVND(estProfitAfterAds)}</div>
+            <div class="text-[11px] text-slate-400 mt-1">Phí sàn ${Store.fmtVND(totalPlatformFee)} · Giá vốn ${Store.fmtVND(totalCogs)}</div>
+          </div>
+        </div>
+
+        <!-- Hourly Ads Optimization Panel (Live API Shopee + TikTok GMV Max) -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="clock" class="w-4 h-4 text-brand-600"></i>
+                Hiệu quả Quảng cáo theo 24 khung giờ (0h–23h)
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5" id="gh-ads-subtitle">Đang tải dữ liệu quảng cáo theo giờ từ API Shopee &amp; TikTok GMV Max...</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex bg-slate-100 p-0.5 rounded-lg text-[11px]" id="gh-ads-mode">
+                <button type="button" data-mode="roas" class="px-2.5 py-1 rounded-md font-semibold transition ${this._hourlyMode === 'roas' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600'}">ROAS &amp; Chi phí</button>
+                <button type="button" data-mode="ctr" class="px-2.5 py-1 rounded-md font-semibold transition ${this._hourlyMode === 'ctr' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600'}">CTR &amp; Click</button>
+                <button type="button" data-mode="cvr" class="px-2.5 py-1 rounded-md font-semibold transition ${this._hourlyMode === 'cvr' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600'}">Đơn &amp; CVR</button>
+              </div>
+              <button type="button" id="btn-refresh-hourly-ads" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Tải lại
+              </button>
+            </div>
+          </div>
+
+          <div id="gh-ads-insights" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 animate-pulse h-20"></div>
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 animate-pulse h-20"></div>
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 animate-pulse h-20"></div>
+          </div>
+
+          <div class="relative h-72"><canvas id="gh-chart-ads-hourly"></canvas></div>
+        </div>
+
+        <!-- Real Orders 24-Hour Peak Chart -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="flame" class="w-4 h-4 text-amber-500"></i>
+                Khung giờ Khách đặt hàng thực tế (0h–23h)
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">
+                ${topOrdHours.length ? `Top 3 giờ cao điểm: <strong class="text-amber-600">${topOrdHours.map(x => `${x.label} (${x.validCount} đơn · ${Store.fmtVND(x.gmv)})`).join(' · ')}</strong>` : 'Chưa có đơn hàng trong kỳ đang chọn'}
+              </p>
+            </div>
+            <span class="text-[11px] text-slate-400">Cột cam = Top 3 giờ cao điểm GMV</span>
+          </div>
+          <div class="relative h-64"><canvas id="gh-chart-orders-hourly"></canvas></div>
+        </div>
+
+        <!-- 6 Time-Slot Actionable Table -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Bảng tối ưu theo 6 Khung giờ trong ngày</h3>
+              <p class="text-xs text-slate-500">Kết hợp hành vi đặt đơn thực tế và hiệu quả quảng cáo để phân bổ ngân sách</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm border-collapse">
+              <thead>
+                <tr class="bg-slate-50 text-slate-500 text-[11px] uppercase border-b border-slate-200">
+                  <th class="py-3 px-4 font-semibold">Khung giờ</th>
+                  <th class="py-3 px-3 font-semibold text-right">Đơn hợp lệ</th>
+                  <th class="py-3 px-3 font-semibold text-right">Doanh số (GMV)</th>
+                  <th class="py-3 px-3 font-semibold text-right">Tỷ trọng</th>
+                  <th class="py-3 px-3 font-semibold text-right">AOV</th>
+                  <th class="py-3 px-3 font-semibold text-right">Tỷ lệ hủy</th>
+                  <th class="py-3 px-3 font-semibold text-right">Chi phí Ads</th>
+                  <th class="py-3 px-3 font-semibold text-right">ROAS Ads</th>
+                  <th class="py-3 px-4 font-semibold text-center">Gợi ý tối ưu</th>
+                </tr>
+              </thead>
+              <tbody id="gh-slot-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Render Real Orders 24h chart immediately
+    const ctxOrd = document.getElementById('gh-chart-orders-hourly');
+    if (ctxOrd) {
+      Store.state.charts.ghOrders = new Chart(ctxOrd, {
+        type: 'bar',
+        data: {
+          labels: ordHours.map(x => x.label),
+          datasets: [
+            {
+              label: 'Doanh số (nghìn đ)',
+              data: ordHours.map(x => Math.round(x.gmv / 1000)),
+              backgroundColor: ordHours.map(x => topOrdHourSet.has(x.hour) ? '#f59e0b' : '#93c5fd'),
+              borderRadius: 6,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Số đơn hợp lệ',
+              type: 'line',
+              data: ordHours.map(x => x.validCount),
+              borderColor: '#1d4ed8',
+              backgroundColor: '#1d4ed8',
+              borderWidth: 2,
+              pointRadius: 3,
+              tension: 0.3,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+            y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { callback: v => `${v}k`, font: { size: 11 } } },
+            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { precision: 0, font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    const renderSlotTable = (adsHours) => {
+      const tbody = document.getElementById('gh-slot-tbody');
+      if (!tbody) return;
+      const slots = [
+        { name: '00h – 04h (Đêm khuya)', from: 0, to: 3 },
+        { name: '04h – 08h (Sáng sớm)', from: 4, to: 7 },
+        { name: '08h – 12h (Buổi sáng)', from: 8, to: 11 },
+        { name: '12h – 16h (Buổi chiều)', from: 12, to: 15 },
+        { name: '16h – 20h (Chiều tối)', from: 16, to: 19 },
+        { name: '20h – 24h (Tối vàng)', from: 20, to: 23 }
+      ];
+      const sumGmvAll = ordHours.reduce((s, x) => s + x.gmv, 0) || 1;
+      tbody.innerHTML = slots.map(sl => {
+        let vCnt = 0, cCnt = 0, gmv = 0, spend = 0, adsRev = 0;
+        for (let h = sl.from; h <= sl.to; h++) {
+          vCnt += ordHours[h].validCount;
+          cCnt += ordHours[h].cancelCount;
+          gmv += ordHours[h].gmv;
+          if (adsHours && adsHours[h]) {
+            spend += adsHours[h].spend || 0;
+            adsRev += adsHours[h].revenue || 0;
+          }
+        }
+        const share = (gmv / sumGmvAll) * 100;
+        const aov = vCnt > 0 ? gmv / vCnt : 0;
+        const cancelRate = (vCnt + cCnt) > 0 ? (cCnt / (vCnt + cCnt)) * 100 : 0;
+        const slotRoas = spend > 0 ? adsRev / spend : 0;
+
+        let actionBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">Theo dõi thêm</span>';
+        if (spend > 0 && slotRoas >= breakEvenRoas * 1.35) {
+          actionBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">Đẩy thầu / Tăng NS</span>';
+        } else if (spend > 0 && slotRoas < breakEvenRoas) {
+          actionBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700">Hạ thầu / Cắt lỗ</span>';
+        } else if (share >= 22) {
+          actionBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700">Giờ cao điểm đơn</span>';
+        } else if (spend > 0) {
+          actionBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700">Giữ ổn định</span>';
+        }
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-2.5 px-4 font-semibold text-slate-800 whitespace-nowrap">${sl.name}</td>
+            <td class="py-2.5 px-3 text-right font-semibold text-slate-700 tabular-nums">${vCnt}</td>
+            <td class="py-2.5 px-3 text-right font-semibold text-slate-900 tabular-nums">${Store.fmtVND(gmv)}</td>
+            <td class="py-2.5 px-3 text-right text-slate-600 tabular-nums">${share.toFixed(1)}%</td>
+            <td class="py-2.5 px-3 text-right text-slate-600 tabular-nums">${aov > 0 ? Store.fmtVND(aov) : '—'}</td>
+            <td class="py-2.5 px-3 text-right tabular-nums ${cancelRate >= 15 ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${(vCnt + cCnt) > 0 ? `${cancelRate.toFixed(1)}%` : '—'}</td>
+            <td class="py-2.5 px-3 text-right font-semibold text-rose-600 tabular-nums">${spend > 0 ? Store.fmtVND(spend) : '—'}</td>
+            <td class="py-2.5 px-3 text-right font-bold tabular-nums ${slotRoas >= breakEvenRoas ? 'text-emerald-700' : spend > 0 ? 'text-rose-600' : 'text-slate-400'}">${spend > 0 ? `${slotRoas.toFixed(2)}x` : '—'}</td>
+            <td class="py-2.5 px-4 text-center whitespace-nowrap">${actionBadge}</td>
+          </tr>
+        `;
+      }).join('');
+    };
+
+    renderSlotTable(null);
+
+    const drawHourlyAds = (payload) => {
+      const hours = (payload && Array.isArray(payload.hours)) ? payload.hours : [];
+      const subEl = document.getElementById('gh-ads-subtitle');
+      const insEl = document.getElementById('gh-ads-insights');
+      const canvas = document.getElementById('gh-chart-ads-hourly');
+      if (!subEl || !insEl || !canvas) return;
+
+      const activeSources = [];
+      const src = payload?.sources || {};
+      if (src.shopee_api?.ok) activeSources.push(`Shopee Thường (${src.shopee_api.daysFetched} ngày)`);
+      if (src.shopee_manual?.ok) activeSources.push(`Shopee Mall (${src.shopee_manual.daysFetched} ngày)`);
+      if (src.tiktok_api?.ok) activeSources.push(`TikTok GMV Max`);
+
+      const totalHrSpend = hours.reduce((s, h) => s + (h.spend || 0), 0);
+      const totalHrClicks = hours.reduce((s, h) => s + (h.clicks || 0), 0);
+      subEl.innerHTML = activeSources.length
+        ? `Nguồn theo giờ: <strong class="text-slate-700">${activeSources.join(' · ')}</strong> (${payload.startDate.split('-').reverse().slice(0,2).join('/')} → ${payload.endDate.split('-').reverse().slice(0,2).join('/')})`
+        : 'Chưa có dữ liệu Ads theo giờ trong kỳ này (kiểm tra lại kết nối API hoặc chọn kỳ rộng hơn).';
+
+      // Insights
+      const withSpend = hours.filter(h => h.spend > 0);
+      const topRoas = [...withSpend].filter(h => h.revenue > 0).sort((a, b) => b.roas - a.roas || b.revenue - a.revenue).slice(0, 3);
+      const topCtr = [...hours].filter(h => h.clicks > 0).sort((a, b) => b.ctr - a.ctr || b.clicks - a.clicks).slice(0, 3);
+      const lowRoas = [...withSpend].filter(h => h.roas < breakEvenRoas).sort((a, b) => b.spend - a.spend).slice(0, 3);
+
+      insEl.innerHTML = `
+        <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+          <div class="text-[11px] font-bold text-emerald-800 uppercase tracking-wide">Top 3 Khung giờ vàng Ads</div>
+          <div class="text-sm font-bold text-emerald-900 mt-1">
+            ${topRoas.length ? topRoas.map(h => `${h.label} (${h.roas.toFixed(1)}x)`).join(' · ') : 'Chưa đủ dữ liệu'}
+          </div>
+          <div class="text-[11px] text-emerald-700 mt-0.5">Ưu tiên tăng ngân sách / đẩy giá thầu các giờ này</div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/70">
+          <div class="text-[11px] font-bold text-blue-800 uppercase tracking-wide">Giờ Click &amp; CTR tốt nhất</div>
+          <div class="text-sm font-bold text-blue-900 mt-1">
+            ${topCtr.length ? topCtr.map(h => `${h.label} (${h.ctr > 0 ? h.ctr + '%' : h.clicks + ' click'})`).join(' · ') : (totalHrClicks === 0 && totalHrSpend > 0 ? 'GMV Max chỉ trả Đơn & ROAS' : 'Chưa có dữ liệu Click')}
+          </div>
+          <div class="text-[11px] text-blue-700 mt-0.5">Khung giờ khách tương tác quảng cáo cao nhất</div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200/70">
+          <div class="text-[11px] font-bold text-rose-800 uppercase tracking-wide">Giờ cần hạ thầu / tối ưu</div>
+          <div class="text-sm font-bold text-rose-900 mt-1">
+            ${lowRoas.length ? lowRoas.map(h => `${h.label} (${h.roas.toFixed(1)}x)`).join(' · ') : (withSpend.length ? 'Không có giờ dưới hòa vốn!' : 'Chưa đủ dữ liệu')}
+          </div>
+          <div class="text-[11px] text-rose-700 mt-0.5">Chi tiêu cao nhưng ROAS thấp hơn mức hòa vốn ${breakEvenRoas}x</div>
+        </div>
+      `;
+
+      renderSlotTable(hours);
+
+      if (Store.state.charts.ghAds) {
+        try { Store.state.charts.ghAds.destroy(); } catch (_e) {}
+      }
+      const mode = this._hourlyMode || 'roas';
+      let datasets = [];
+      let yTick = v => `${v}k`;
+      let y1Tick = v => `${v}x`;
+      if (mode === 'ctr') {
+        datasets = [
+          { label: 'Lượt Click', data: hours.map(h => h.clicks), backgroundColor: '#60a5fa', borderRadius: 5, yAxisID: 'y' },
+          { label: 'CTR (%)', type: 'line', data: hours.map(h => h.ctr), borderColor: '#7c3aed', backgroundColor: '#7c3aed', borderWidth: 2, pointRadius: 3, tension: 0.3, yAxisID: 'y1' }
+        ];
+        yTick = v => `${v}`;
+        y1Tick = v => `${v}%`;
+      } else if (mode === 'cvr') {
+        datasets = [
+          { label: 'Đơn từ Ads', data: hours.map(h => h.orders), backgroundColor: '#34d399', borderRadius: 5, yAxisID: 'y' },
+          { label: 'CVR (%)', type: 'line', data: hours.map(h => h.cvr), borderColor: '#ea580c', backgroundColor: '#ea580c', borderWidth: 2, pointRadius: 3, tension: 0.3, yAxisID: 'y1' }
+        ];
+        yTick = v => `${v}`;
+        y1Tick = v => `${v}%`;
+      } else {
+        const topSet = new Set(topRoas.map(x => x.hour));
+        datasets = [
+          { label: 'Chi phí Ads (nghìn đ)', data: hours.map(h => Math.round(h.spend / 1000)), backgroundColor: hours.map(h => topSet.has(h.hour) ? '#10b981' : '#fda4af'), borderRadius: 5, yAxisID: 'y' },
+          { label: 'ROAS (x)', type: 'line', data: hours.map(h => h.roas), borderColor: '#2563eb', backgroundColor: '#2563eb', borderWidth: 2.2, pointRadius: 3, tension: 0.3, yAxisID: 'y1' }
+        ];
+      }
+
+      Store.state.charts.ghAds = new Chart(canvas, {
+        type: 'bar',
+        data: { labels: hours.map(h => h.label), datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+            y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { callback: yTick, font: { size: 11 } } },
+            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { callback: y1Tick, font: { size: 11 } } }
+          }
+        }
+      });
+    };
+
+    const loadHourly = async (force = false) => {
+      const key = `${sf}|${win.start}|${win.end}`;
+      if (!force && this._hourlyCache[key]) {
+        drawHourlyAds(this._hourlyCache[key]);
+        return;
+      }
+      const btn = document.getElementById('btn-refresh-hourly-ads');
+      if (btn) { btn.disabled = true; btn.textContent = 'Đang tải...'; }
+      try {
+        const resp = await fetch(`/api/v1/ads/hourly?shop=${encodeURIComponent(sf)}&startDate=${encodeURIComponent(win.start)}&endDate=${encodeURIComponent(win.end)}${force ? '&force=1' : ''}`);
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.error || 'Không tải được dữ liệu theo giờ');
+        this._hourlyCache[key] = data;
+        drawHourlyAds(data);
+      } catch (err) {
+        const subEl = document.getElementById('gh-ads-subtitle');
+        if (subEl) subEl.textContent = `Lỗi tải dữ liệu theo giờ: ${err.message}`;
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Tải lại';
+          if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+      }
+    };
+
+    document.getElementById('gh-ads-mode')?.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-mode]');
+      if (!b) return;
+      this._hourlyMode = b.dataset.mode;
+      document.querySelectorAll('#gh-ads-mode button').forEach(x => {
+        const act = x.dataset.mode === this._hourlyMode;
+        x.className = `px-2.5 py-1 rounded-md font-semibold transition ${act ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600'}`;
+      });
+      const key = `${sf}|${win.start}|${win.end}`;
+      if (this._hourlyCache[key]) drawHourlyAds(this._hourlyCache[key]);
+    });
+
+    document.getElementById('btn-refresh-hourly-ads')?.addEventListener('click', () => loadHourly(true));
+    loadHourly(false);
   },
 
   renderCharts(container, logs) {

@@ -125,7 +125,17 @@ window.OmniApp = (function () {
   }
 
   function updateSidebarCounts() {
-    // Sidebar footer no longer displays per-shop order counts
+    const badge = document.getElementById('sidebar-conn-badge');
+    if (!badge) return;
+    const conn = Store.state.connected || {};
+    const total = 4;
+    const active = ['shopee_api', 'shopee_manual', 'tiktok_api', 'tiktok_ads'].filter(k => !!conn[k]).length;
+    badge.textContent = `${active}/${total}`;
+    badge.className = active === total
+      ? 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700'
+      : active > 0
+        ? 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700'
+        : 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500';
   }
 
   function syncTimeUI() {
@@ -332,7 +342,7 @@ window.OmniApp = (function () {
           if (!res.ok) throw new Error(data.error || 'Đồng bộ thất bại');
           const fmtShort = (ymd) => ymd.split('-').reverse().slice(0, 2).join('/');
           if (sid === 'tiktok_ads') {
-            const spendFmt = Store.fmtVnd ? Store.fmtVnd(data.totalSpend || 0) : `${Math.round(data.totalSpend || 0).toLocaleString('vi-VN')}đ`;
+            const spendFmt = Store.fmtVND ? Store.fmtVND(data.totalSpend || 0) : `${Math.round(data.totalSpend || 0).toLocaleString('vi-VN')}đ`;
             Store.showToast(`Đồng bộ xong TikTok Ads & GMV Max (${fmtShort(startDate)} → ${fmtShort(endDate)}): ${data.syncedDays || 0} ngày · Chi phí ${spendFmt}!`);
           } else {
             const shopLabel = (Store.SHOPS[sid] && Store.SHOPS[sid].name) || sid;

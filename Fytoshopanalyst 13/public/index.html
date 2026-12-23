@@ -38,8 +38,9 @@
       <div class="flex items-center gap-2.5 min-w-0">
         <img src="./assets/logo.png" alt="Fyto Ecom" class="h-8 w-auto object-contain shrink-0" />
         <div class="truncate border-l border-slate-200 pl-2.5">
-          <div class="text-sm font-bold text-slate-900 leading-tight truncate">Fyto Ecom</div>
-                  </div>
+          <div class="text-sm font-bold text-slate-900 leading-tight truncate tracking-tight">Fyto Ecom</div>
+          <div class="text-[10px] font-medium text-slate-400 leading-tight truncate">Analytics &amp; Ads</div>
+        </div>
       </div>
       <button id="btn-close-sidebar" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition" aria-label="Đóng menu">
         <i data-lucide="x" class="w-4 h-4"></i>
@@ -87,8 +88,9 @@
 
     <!-- Sidebar Footer: API Connection -->
     <div class="p-3 border-t border-slate-200 bg-slate-50/70">
-      <button type="button" id="btn-open-api-modal" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition">
-        <i data-lucide="plug-zap" class="w-3.5 h-3.5 text-brand-600"></i> Kết nối
+      <button type="button" id="btn-open-api-modal" class="w-full inline-flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-brand-300 hover:bg-brand-50/40 text-slate-700 text-xs font-semibold shadow-sm transition">
+        <span class="inline-flex items-center gap-1.5"><i data-lucide="plug-zap" class="w-3.5 h-3.5 text-brand-600"></i> Kết nối</span>
+        <span id="sidebar-conn-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">API</span>
       </button>
     </div>
   </aside>
@@ -96,8 +98,8 @@
   <!-- RIGHT MAIN WORKSPACE -->
   <div class="flex-1 flex flex-col min-w-0 overflow-x-hidden">
     <!-- Top Bar (Non-sticky, Mobile Menu + Shopee Time Filter when applicable) -->
-    <header id="top-bar" class="sticky top-0 z-30 lg:static bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6 py-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2 max-w-7xl mx-auto">
+    <header id="top-bar" class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-6 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 max-w-[1400px] mx-auto">
         <div class="flex items-center gap-2">
           <button id="btn-open-sidebar" type="button" class="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition" aria-label="Bật / tắt menu" title="Bật / tắt thanh menu">
             <svg id="icon-sb-open" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -120,7 +122,7 @@
     </header>
 
     <!-- Dynamic Page Container (Rendered by Separate Page Modules) -->
-    <main id="page-root" class="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto space-y-4 sm:space-y-5"></main>
+    <main id="page-root" class="flex-1 p-3 sm:p-6 max-w-[1400px] w-full mx-auto space-y-4 sm:space-y-5"></main>
   </div>
 
   <!-- Shared Modal Container -->
