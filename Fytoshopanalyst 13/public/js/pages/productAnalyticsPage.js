@@ -384,19 +384,6 @@ window.OmniPages.product_analytics = {
     const slice = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
     container.innerHTML = `
-      ${activeProducts && activeProducts.length > 0 ? `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm mb-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">Biểu đồ Doanh số &amp; Số đơn hợp lệ theo Sản phẩm</h3>
-              <p class="text-xs text-slate-500">Kỳ: <strong>${win.label}</strong> · Di chuột vào cột để xem thêm sản lượng quy đổi</p>
-            </div>
-            <button type="button" id="pa-goto-trends" class="text-xs font-semibold text-brand-600 hover:text-brand-700 hover:underline">Xem biểu đồ theo Tháng &amp; Tuần →</button>
-          </div>
-          <div class="relative h-64"><canvas id="pa-chart-inline-gmv-orders"></canvas></div>
-        </div>
-      ` : ''}
-
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
@@ -471,18 +458,6 @@ window.OmniPages.product_analytics = {
       </div>
     `;
 
-    if (activeProducts && activeProducts.length > 0) {
-      this.renderProductGmvOrdersChart('pa-chart-inline-gmv-orders', 'paInlineGmvOrders', activeProducts);
-    }
-
-    const gotoBtn = document.getElementById('pa-goto-trends');
-    if (gotoBtn) {
-      gotoBtn.addEventListener('click', () => {
-        Store.state.subTabs.productAnalytics = 'charts';
-        window.OmniApp.renderCurrentPage();
-      });
-    }
-
     document.getElementById('pa-search').addEventListener('input', (e) => {
       Store.state.filters.paSearch = e.target.value;
       Store.state.pagination.productAnalytics = 1;
@@ -529,23 +504,11 @@ window.OmniPages.product_analytics = {
 
     container.innerHTML = `
       <div class="space-y-5">
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">1. Doanh số &amp; Số đơn hợp lệ theo từng Sản phẩm chính</h3>
-              <p class="text-xs text-slate-500">Kỳ đang chọn: <strong>${win.label}</strong> · Loại trừ đơn hủy, hoàn trả và chưa thanh toán</p>
-            </div>
-          </div>
-          ${activeProducts.length === 0
-            ? `<div class="py-12 text-center text-xs text-slate-400">Chưa có đơn hàng hợp lệ trong khung thời gian đã chọn.</div>`
-            : `<div class="relative h-72"><canvas id="pa-chart-gmv-orders"></canvas></div>`}
-        </div>
-
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
             <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
               <div>
-                <h3 class="text-sm font-bold text-slate-900">2. Tổng sản lượng bán qua từng tháng</h3>
+                <h3 class="text-sm font-bold text-slate-900">1. Tổng sản lượng bán qua từng tháng</h3>
                 <p class="text-xs text-slate-500">Biến động sản lượng quy đổi &amp; doanh số theo tháng</p>
               </div>
               <select id="pa-monthly-master" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 font-medium text-slate-700 max-w-[200px]">
@@ -561,7 +524,7 @@ window.OmniPages.product_analytics = {
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
             <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
               <div>
-                <h3 class="text-sm font-bold text-slate-900">3. Doanh số theo từng tuần trong tháng</h3>
+                <h3 class="text-sm font-bold text-slate-900">2. Doanh số theo từng tuần trong tháng</h3>
                 <p class="text-xs text-slate-500">
                   ${weeklyData.peak
                     ? `Cao nhất: <strong class="text-emerald-700">${weeklyData.peak.label}</strong> (${Store.fmtVND(weeklyData.peak.gmv)} · ${weeklyData.peak.gmvShare.toFixed(1)}% tháng)`
@@ -579,11 +542,6 @@ window.OmniPages.product_analytics = {
         </div>
       </div>
     `;
-
-    // Chart 1: GMV & Valid Orders per Master Product
-    if (activeProducts.length > 0) {
-      this.renderProductGmvOrdersChart('pa-chart-gmv-orders', 'paGmvOrders', activeProducts);
-    }
 
     // Chart 2: Monthly Sold Quantity & GMV Trend
     this.destroyLocalCharts(['paMonthlyQty']);
