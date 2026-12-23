@@ -96,9 +96,9 @@ window.OmniPages.orders = {
             <button type="button" data-sub="prep" class="subtab-btn ${sub === 'prep' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition inline-flex items-center gap-1.5">Chuẩn bị hàng${pendingPrepCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-white">${pendingPrepCount}</span>` : ''}</button>
             <button type="button" data-sub="cancels" class="subtab-btn ${sub === 'cancels' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Hủy / Hoàn &amp; Chi phí đơn</button>
           </div>
-          <button type="button" id="btn-export-orders-raw" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition">
+          ${sub === 'ledger' ? `<button type="button" id="btn-export-orders-raw" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition">
             <i data-lucide="download" class="w-3.5 h-3.5 text-brand-600"></i> Xuất đơn Excel
-          </button>
+          </button>` : ''}
         </div>
       </div>
       <div class="flex items-center justify-between gap-2">
