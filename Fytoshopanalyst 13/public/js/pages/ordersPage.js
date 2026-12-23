@@ -590,14 +590,6 @@ window.OmniPages.orders = {
               ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> ${lateCount} đơn quá 12 giờ · Cảnh báo giao trễ</span>`
               : ''}
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="btn-prep-sync-fast" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm transition">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Cập nhật
-            </button>
-            <button type="button" id="btn-prep-print" ${prepOrders.length === 0 ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs font-semibold shadow-sm transition">
-              <i data-lucide="printer" class="w-3.5 h-3.5"></i> In phiếu nhặt hàng
-            </button>
-          </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
