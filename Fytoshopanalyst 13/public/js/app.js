@@ -219,7 +219,8 @@ window.OmniApp = (function () {
     const rows = [
       { id: 'shopee_api', name: 'Shopee Thường', dot: 'bg-orange-500', authUrl: '/auth/shopee/login?slot=shopee_api', ok: !!conn.shopee_api },
       { id: 'shopee_manual', name: 'Shopee Mall', dot: 'bg-amber-500', authUrl: '/auth/shopee/login?slot=shopee_manual', ok: !!conn.shopee_manual },
-      { id: 'tiktok_api', name: 'TikTok Shop', dot: 'bg-slate-900', authUrl: '/auth/tiktok/login', ok: !!conn.tiktok_api }
+      { id: 'tiktok_api', name: 'TikTok Shop', dot: 'bg-slate-900', authUrl: '/auth/tiktok/login', ok: !!conn.tiktok_api },
+      { id: 'tiktok_ads', name: 'TikTok Ads & GMV Max', dot: 'bg-pink-600', authUrl: '/api/v1/oauth/tiktok-ads/start', ok: !!conn.tiktok_ads, isAds: true }
     ];
 
     const pad = (n) => String(n).padStart(2, '0');
@@ -270,7 +271,7 @@ window.OmniApp = (function () {
               </div>
               <div class="flex items-center gap-1.5">
                 <a href="${r.authUrl}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-semibold text-slate-700">Ủy quyền</a>
-                <button type="button" data-sync-products="${r.id}" class="px-2.5 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold">Kéo SP</button>
+                ${r.isAds ? '' : `<button type="button" data-sync-products="${r.id}" class="px-2.5 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold">Kéo SP</button>`}
                 <button type="button" data-sync-shop="${r.id}" class="px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">Cập nhật</button>
               </div>
             </div>
@@ -330,7 +331,13 @@ window.OmniApp = (function () {
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Đồng bộ thất bại');
           const fmtShort = (ymd) => ymd.split('-').reverse().slice(0, 2).join('/');
-          Store.showToast(`Đồng bộ xong ${Store.SHOPS[sid].name} (${fmtShort(startDate)} → ${fmtShort(endDate)}): ${data.ordersCount || 0} đơn!`);
+          if (sid === 'tiktok_ads') {
+            const spendFmt = Store.fmtVnd ? Store.fmtVnd(data.totalSpend || 0) : `${Math.round(data.totalSpend || 0).toLocaleString('vi-VN')}đ`;
+            Store.showToast(`Đồng bộ xong TikTok Ads & GMV Max (${fmtShort(startDate)} → ${fmtShort(endDate)}): ${data.syncedDays || 0} ngày · Chi phí ${spendFmt}!`);
+          } else {
+            const shopLabel = (Store.SHOPS[sid] && Store.SHOPS[sid].name) || sid;
+            Store.showToast(`Đồng bộ xong ${shopLabel} (${fmtShort(startDate)} → ${fmtShort(endDate)}): ${data.ordersCount || 0} đơn!`);
+          }
           if (Store.initCloudSync) await Store.initCloudSync(() => renderCurrentPage());
           closeModal();
         } catch (err) {
@@ -387,6 +394,10 @@ window.OmniApp = (function () {
 
     syncTimeUI();
     renderCurrentPage();
+    if (new URLSearchParams(window.location.search).get('tiktok_ads_connected') === '1') {
+      Store.showToast('Kết nối TikTok Ads & GMV Max thành công! Mở Kết nối → Cập nhật để kéo dữ liệu chi phí Ads.');
+      try { window.history.replaceState({}, '', window.location.pathname); } catch (_e) {}
+    }
     if (Store.initCloudSync) Store.initCloudSync(() => renderCurrentPage());
     if (Store.startLivePolling) Store.startLivePolling(() => renderCurrentPage(), 60000);
   }

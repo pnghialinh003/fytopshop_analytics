@@ -7,6 +7,7 @@ const cron = require('node-cron');
 const storage = require('./storage');
 const shopeeClient = require('./services/shopeeClient');
 const tiktokClient = require('./services/tiktokClient');
+const tiktokAdsClient = require('./services/tiktokAdsClient');
 const orderExporter = require('./services/orderExporter');
 
 const app = express();
@@ -58,6 +59,25 @@ app.get('/auth/tiktok/callback', async (req, res) => {
   }
 });
 
+app.get('/api/v1/oauth/tiktok-ads/start', (_req, res) => {
+  try {
+    res.redirect(tiktokAdsClient.getAuthUrl());
+  } catch (err) {
+    res.status(400).send(`<h3>Chưa cấu hình TikTok Ads API</h3><p>${err.message}</p><a href="/">Quay lại Fyto Ecom</a>`);
+  }
+});
+
+app.get('/api/v1/oauth/tiktok-ads/callback', async (req, res) => {
+  try {
+    const authCode = req.query.auth_code || req.query.code;
+    if (!authCode) return res.status(400).send('Thiếu tham số auth_code từ TikTok for Business.');
+    await tiktokAdsClient.exchangeAuthCode(String(authCode));
+    res.redirect('/?tiktok_ads_connected=1');
+  } catch (err) {
+    res.status(500).send(`<h3>Lỗi đổi token TikTok Ads</h3><p>${err.message}</p><a href="/">Quay lại Fyto Ecom</a>`);
+  }
+});
+
 // ==============================================================================
 // 2. REST API CHO GIAO DIỆN WEB OMNISHOP (SUPABASE-BACKED)
 // ==============================================================================
@@ -91,7 +111,8 @@ app.get('/api/v1/dashboard', async (_req, res) => {
       connected: {
         shopee_api: Boolean(db.tokens.shopee_api),
         shopee_manual: Boolean(db.tokens.shopee_manual),
-        tiktok_api: Boolean(db.tokens.tiktok_api)
+        tiktok_api: Boolean(db.tokens.tiktok_api),
+        tiktok_ads: Boolean(db.tokens.tiktok_ads)
       }
     });
   } catch (err) {
@@ -115,6 +136,12 @@ app.post('/api/v1/sync/:shopId', async (req, res) => {
       const startDate = req.body?.startDate ? String(req.body.startDate).trim() : undefined;
       const endDate = req.body?.endDate ? String(req.body.endDate).trim() : undefined;
       const result = await tiktokClient.syncDailyMetrics(days, { includeProducts, startDate, endDate });
+      return res.json({ ok: true, shop_id: shopId, ...result });
+    }
+    if (shopId === 'tiktok_ads') {
+      const startDate = req.body?.startDate ? String(req.body.startDate).trim() : undefined;
+      const endDate = req.body?.endDate ? String(req.body.endDate).trim() : undefined;
+      const result = await tiktokAdsClient.syncDailyAds(days, { startDate, endDate });
       return res.json({ ok: true, shop_id: shopId, ...result });
     }
     return res.status(400).json({ error: 'shopId không hợp lệ (chỉ hỗ trợ shopee_api hoặc tiktok_api).' });
@@ -292,6 +319,15 @@ app.get('/api/v1/cron/sync', async (req, res) => {
       } catch (err) {
         return { shop_id: 'tiktok_api', ok: false, error: err.message };
       }
+    })(),
+    (async () => {
+      try {
+        if (!(await storage.getToken('tiktok_ads'))) return null;
+        const r = await tiktokAdsClient.syncDailyAds(days);
+        return { shop_id: 'tiktok_ads', ok: true, ...r };
+      } catch (err) {
+        return { shop_id: 'tiktok_ads', ok: false, error: err.message };
+      }
     })()
   ];
   const synced = (await Promise.all(tasks)).filter(Boolean);
@@ -327,6 +363,13 @@ cron.schedule('*/15 * * * *', async () => {
         if (await storage.getToken('tiktok_api')) await tiktokClient.syncDailyMetrics(2);
       } catch (err) {
         console.error('[CRON Sync tiktok_api]', err.message);
+      }
+    })(),
+    (async () => {
+      try {
+        if (await storage.getToken('tiktok_ads')) await tiktokAdsClient.syncDailyAds(2);
+      } catch (err) {
+        console.error('[CRON Sync tiktok_ads]', err.message);
       }
     })()
   ]);
