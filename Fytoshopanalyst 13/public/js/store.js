@@ -283,32 +283,17 @@ window.OmniStore = (function () {
     return o.status !== 'Đã hủy' && o.status !== 'Hoàn trả' && o.status !== 'Chưa thanh toán';
   }
 
-  function getFilteredRecords(shopOverride) {
+  function getRecordsForRange(start, end, shopOverride) {
     const shop = shopOverride !== undefined ? shopOverride : state.filters.shop;
-    const win = getActiveTimeWindow();
     const effectiveOrderType = state.activePage === 'orders' ? (state.filters.orderType || 'confirmed') : 'confirmed';
-    const cacheKey = `${shop}|${win.start}|${win.end}|${effectiveOrderType}|${state.data.records.length}|${state.data.orders.length}`;
-    if (
-      _filteredRecsCache &&
-      _filteredRecsCache.key === cacheKey &&
-      _filteredRecsCache.ordersRef === state.data.orders &&
-      _filteredRecsCache.recordsRef === state.data.records
-    ) {
-      return _filteredRecsCache.result;
-    }
-    const baseRecs = state.data.records.filter(r => r.date >= win.start && r.date <= win.end && (shop === 'all' || r.shop_id === shop));
+    const baseRecs = state.data.records.filter(r => r.date >= start && r.date <= end && (shop === 'all' || r.shop_id === shop));
 
     const ordersInWin = state.data.orders.filter(o => {
       const d = String(o.time || '').slice(0, 10);
-      return d && d >= win.start && d <= win.end && (shop === 'all' || o.shop_id === shop);
+      return d && d >= start && d <= end && (shop === 'all' || o.shop_id === shop);
     });
-    if (ordersInWin.length === 0) {
-      _filteredRecsCache = { key: cacheKey, ordersRef: state.data.orders, recordsRef: state.data.records, result: baseRecs };
-      return baseRecs;
-    }
+    if (ordersInWin.length === 0) return baseRecs;
 
-    // Single source of truth: for every (shop_id, date) that has orders, compute GMV/order/fee counts directly from orders
-    // while preserving traffic stats (impressions, clicks, sessions) from daily_records
     const map = new Map();
     baseRecs.forEach(r => {
       map.set(`${r.shop_id}_${r.date}`, { ...r });
@@ -347,7 +332,23 @@ window.OmniStore = (function () {
       }
     });
 
-    const out = Array.from(map.values());
+    return Array.from(map.values());
+  }
+
+  function getFilteredRecords(shopOverride) {
+    const shop = shopOverride !== undefined ? shopOverride : state.filters.shop;
+    const win = getActiveTimeWindow();
+    const effectiveOrderType = state.activePage === 'orders' ? (state.filters.orderType || 'confirmed') : 'confirmed';
+    const cacheKey = `${shop}|${win.start}|${win.end}|${effectiveOrderType}|${state.data.records.length}|${state.data.orders.length}`;
+    if (
+      _filteredRecsCache &&
+      _filteredRecsCache.key === cacheKey &&
+      _filteredRecsCache.ordersRef === state.data.orders &&
+      _filteredRecsCache.recordsRef === state.data.records
+    ) {
+      return _filteredRecsCache.result;
+    }
+    const out = getRecordsForRange(win.start, win.end, shop);
     _filteredRecsCache = { key: cacheKey, ordersRef: state.data.orders, recordsRef: state.data.records, result: out };
     return out;
   }
@@ -738,6 +739,7 @@ window.OmniStore = (function () {
     saveData, initCloudSync, startLivePolling,
     getActiveTimeWindow,
     getFilteredRecords,
+    getRecordsForRange,
     getFilteredOrders, getOrdersInWindow,
     aggregateRecords,
     upsertRecord,

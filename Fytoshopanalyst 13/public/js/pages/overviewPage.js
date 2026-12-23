@@ -6,10 +6,64 @@
 window.OmniPages = window.OmniPages || {};
 
 window.OmniPages.overview = {
-  getAdsSummary(shopOverride) {
+  getPrevWindow(win) {
+    if (!win || !win.start || !win.end || win.key === 'all') return null;
+    const startDt = new Date(`${win.start}T00:00:00`);
+    const endDt = new Date(`${win.end}T00:00:00`);
+    if (isNaN(startDt.getTime()) || isNaN(endDt.getTime())) return null;
+    const spanDays = Math.max(1, Math.round((endDt - startDt) / 86400000) + 1);
+    const prevEnd = new Date(startDt.getTime() - 86400000);
+    const prevStart = new Date(prevEnd.getTime() - (spanDays - 1) * 86400000);
+    const pad = (n) => String(n).padStart(2, '0');
+    const toYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const fmtShort = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+    return {
+      start: toYmd(prevStart),
+      end: toYmd(prevEnd),
+      spanDays,
+      shortLabel: spanDays === 1 ? fmtShort(prevStart) : `${fmtShort(prevStart)} – ${fmtShort(prevEnd)}`
+    };
+  },
+
+  renderDeltaPill(curVal, prevVal, opts = {}) {
+    const { isRate = false, higherIsBetter = true, neutral = false, prevText = '', prevRange = '' } = opts;
+    const tip = prevRange ? `Kỳ trước (${prevRange}): ${prevText}` : `Kỳ trước: ${prevText}`;
+    if (!prevRange || (prevVal === 0 && !isRate)) {
+      if (curVal > 0 && prevVal === 0 && !isRate) {
+        return `<span title="${tip}" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold whitespace-nowrap">Mới</span>`;
+      }
+      return `<span title="${tip}" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-400 text-[11px] font-semibold whitespace-nowrap">—</span>`;
+    }
+    let diff = 0;
+    let label = '';
+    if (isRate) {
+      diff = (Number(curVal) || 0) - (Number(prevVal) || 0);
+      if (Math.abs(diff) < 0.05) {
+        return `<span title="${tip}" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold tabular-nums whitespace-nowrap">0.0%</span>`;
+      }
+      const arrow = diff > 0 ? '▲' : '▼';
+      label = `${arrow} ${diff > 0 ? '+' : ''}${diff.toFixed(1)}%`;
+    } else {
+      diff = ((curVal - prevVal) / Math.abs(prevVal)) * 100;
+      if (!isFinite(diff) || Math.abs(diff) < 0.05) {
+        return `<span title="${tip}" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold tabular-nums whitespace-nowrap">0.0%</span>`;
+      }
+      const arrow = diff > 0 ? '▲' : '▼';
+      const capped = Math.abs(diff) > 999 ? (diff > 0 ? '>999%' : '<-999%') : `${diff > 0 ? '+' : ''}${diff.toFixed(1)}%`;
+      label = `${arrow} ${capped}`;
+    }
+    let colorCls = 'bg-slate-100 text-slate-700';
+    if (!neutral) {
+      const isGood = higherIsBetter ? diff > 0 : diff < 0;
+      colorCls = isGood ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700';
+    }
+    return `<span title="${tip}" class="px-2 py-0.5 rounded-full ${colorCls} text-[11px] font-semibold tabular-nums whitespace-nowrap">${label}</span>`;
+  },
+
+  getAdsSummary(shopOverride, winOverride) {
     const Store = window.OmniStore;
     const shop = shopOverride !== undefined ? shopOverride : Store.state.filters.shop;
-    const win = Store.getActiveTimeWindow();
+    const win = winOverride || Store.getActiveTimeWindow();
     const rawLogs = Store.state.data.marketingLogs || [];
     const apiBest = new Map();
     const others = [];
@@ -42,14 +96,55 @@ window.OmniPages.overview = {
     const ads = this.getAdsSummary();
     const cir = m.gmv > 0 ? (ads.spend / m.gmv) * 100 : 0;
     const win = Store.getActiveTimeWindow();
+    const prevWin = this.getPrevWindow(win);
+    const prevRecs = prevWin && Store.getRecordsForRange ? Store.getRecordsForRange(prevWin.start, prevWin.end) : [];
+    const pm = Store.aggregateRecords(prevRecs);
+    const prevAds = prevWin ? this.getAdsSummary(undefined, prevWin) : { spend: 0, revenue: 0, roas: 0 };
+    const pRange = prevWin ? prevWin.shortLabel : '';
 
     const cards = [
-      { label: 'Tổng GMV', val: Store.fmtVND(m.gmv), sub: `AOV: ${Store.fmtVND(m.aov)} · ${m.units_sold.toLocaleString('vi-VN')} SP bán`, icon: 'wallet', cls: 'text-brand-600 bg-brand-50' },
-      { label: 'Đơn hàng hợp lệ', val: m.orders_completed.toLocaleString('vi-VN'), sub: `UPT: ${m.upt.toFixed(2)} SP/đơn · Tổng ${m.totalOrders} đơn`, icon: 'shopping-bag', cls: 'text-indigo-600 bg-indigo-50' },
-      { label: 'Tỷ lệ Hủy & Hoàn', val: Store.fmtPct(m.cancelRate), sub: `${m.orders_cancelled_returned.toLocaleString('vi-VN')} đơn hủy/hoàn trong kỳ`, icon: 'rotate-ccw', cls: 'text-rose-600 bg-rose-50' },
-      { label: 'Hiển thị & Lượt click', val: m.impressions.toLocaleString('vi-VN'), sub: `${m.clicks.toLocaleString('vi-VN')} click · CTR ${Store.fmtPct(m.ctr)}`, icon: 'eye', cls: 'text-violet-600 bg-violet-50' },
-      { label: 'Truy cập & Chuyển đổi', val: Store.fmtPct(m.cvr), sub: `${m.sessions.toLocaleString('vi-VN')} lượt truy cập`, icon: 'mouse-pointer-click', cls: 'text-emerald-600 bg-emerald-50' },
-      { label: 'Chi phí Quảng cáo', val: Store.fmtVND(ads.spend), sub: `CIR ${cir.toFixed(1)}% · ROAS ${ads.roas.toFixed(2)}x`, icon: 'megaphone', cls: 'text-amber-600 bg-amber-50' }
+      {
+        label: 'Tổng GMV',
+        val: Store.fmtVND(m.gmv),
+        delta: this.renderDeltaPill(m.gmv, pm.gmv, { higherIsBetter: true, prevText: Store.fmtVND(pm.gmv), prevRange: pRange }),
+        sub: `AOV: ${Store.fmtVND(m.aov)} · ${m.units_sold.toLocaleString('vi-VN')} SP bán`,
+        icon: 'wallet', cls: 'text-brand-600 bg-brand-50'
+      },
+      {
+        label: 'Đơn hàng hợp lệ',
+        val: m.orders_completed.toLocaleString('vi-VN'),
+        delta: this.renderDeltaPill(m.orders_completed, pm.orders_completed, { higherIsBetter: true, prevText: `${pm.orders_completed.toLocaleString('vi-VN')} đơn`, prevRange: pRange }),
+        sub: `UPT: ${m.upt.toFixed(2)} SP/đơn · Tổng ${m.totalOrders} đơn`,
+        icon: 'shopping-bag', cls: 'text-indigo-600 bg-indigo-50'
+      },
+      {
+        label: 'Tỷ lệ Hủy & Hoàn',
+        val: Store.fmtPct(m.cancelRate),
+        delta: this.renderDeltaPill(m.cancelRate, pm.cancelRate, { isRate: true, higherIsBetter: false, prevText: Store.fmtPct(pm.cancelRate), prevRange: pRange }),
+        sub: `${m.orders_cancelled_returned.toLocaleString('vi-VN')} đơn hủy/hoàn trong kỳ`,
+        icon: 'rotate-ccw', cls: 'text-rose-600 bg-rose-50'
+      },
+      {
+        label: 'Hiển thị & Lượt click',
+        val: m.impressions.toLocaleString('vi-VN'),
+        delta: this.renderDeltaPill(m.impressions, pm.impressions, { higherIsBetter: true, prevText: pm.impressions.toLocaleString('vi-VN'), prevRange: pRange }),
+        sub: `${m.clicks.toLocaleString('vi-VN')} click · CTR ${Store.fmtPct(m.ctr)}`,
+        icon: 'eye', cls: 'text-violet-600 bg-violet-50'
+      },
+      {
+        label: 'Truy cập & Chuyển đổi',
+        val: Store.fmtPct(m.cvr),
+        delta: this.renderDeltaPill(m.cvr, pm.cvr, { isRate: true, higherIsBetter: true, prevText: Store.fmtPct(pm.cvr), prevRange: pRange }),
+        sub: `${m.sessions.toLocaleString('vi-VN')} lượt truy cập`,
+        icon: 'mouse-pointer-click', cls: 'text-emerald-600 bg-emerald-50'
+      },
+      {
+        label: 'Chi phí Quảng cáo',
+        val: Store.fmtVND(ads.spend),
+        delta: this.renderDeltaPill(ads.spend, prevAds.spend, { neutral: true, prevText: Store.fmtVND(prevAds.spend), prevRange: pRange }),
+        sub: `CIR ${cir.toFixed(1)}% · ROAS ${ads.roas.toFixed(2)}x`,
+        icon: 'megaphone', cls: 'text-amber-600 bg-amber-50'
+      }
     ];
 
     const shopIds = ['shopee_api', 'shopee_manual', 'tiktok_api'];
@@ -77,7 +172,7 @@ window.OmniPages.overview = {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Tổng quan Gian hàng</h1>
-          <p class="text-xs text-slate-500">Kỳ báo cáo: <strong>${win.label}</strong></p>
+          <p class="text-xs text-slate-500">Kỳ báo cáo: <strong>${win.label}</strong>${prevWin ? ` · So với kỳ trước: <strong>${prevWin.shortLabel}</strong>` : ''}</p>
         </div>
         ${window.OmniApp.renderShopSelectHtml()}
       </div>
@@ -90,7 +185,10 @@ window.OmniPages.overview = {
               <span class="text-xs font-medium text-slate-500">${c.label}</span>
               <div class="p-1.5 rounded-lg ${c.cls}"><i data-lucide="${c.icon}" class="w-4 h-4"></i></div>
             </div>
-            <div class="mt-2 text-2xl font-bold text-slate-900">${c.val}</div>
+            <div class="mt-2 flex items-baseline justify-between gap-2">
+              <div class="text-2xl font-bold text-slate-900 tabular-nums">${c.val}</div>
+              ${c.delta || ''}
+            </div>
             <p class="mt-1.5 text-xs text-slate-500 truncate">${c.sub}</p>
           </div>
         `).join('')}
