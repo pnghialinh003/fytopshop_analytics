@@ -438,7 +438,17 @@ window.OmniPages.reports = (function () {
       chartRows = chartRows.slice(0, 12);
     }
 
-    const labels = chartRows.map(r => r.label.length > 24 ? `${r.label.slice(0, 22)}…` : r.label);
+    const shortChartLabel = (raw) => {
+      let out = String(raw || '').trim();
+      if (c.groupBy === 'master_product') {
+        out = out.replace(/^\[[^\]]+\]\s*/, '');
+        out = out.replace(/^(?:thực\s*phẩm\s*bảo\s*v[ệếe]\s*sức\s*kh[ỏo]e|tpbvsk|thực\s*phẩm\s*chức\s*năng|tpcn)\s+/i, '');
+        out = out.replace(/\s+(\d+)\s*(ml|g|mg|viên|lọ|hộp)\b/gi, ' $1$2');
+        out = out.replace(/\s+/g, ' ').trim();
+      }
+      return out.length > 22 ? `${out.slice(0, 22)}…` : out;
+    };
+    const labels = chartRows.map(r => shortChartLabel(r.label));
     const datasets = [{
       label: m1.label,
       data: chartRows.map(r => Number(r[m1.id]) || 0),
@@ -466,10 +476,15 @@ window.OmniPages.reports = (function () {
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } },
-          tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${formatKpiVal(ctx.parsed.y, (ctx.datasetIndex === 0 ? m1 : m2).fmt)}` } }
+          tooltip: {
+            callbacks: {
+              title: (items) => chartRows[items[0]?.dataIndex]?.label || '',
+              label: (ctx) => `${ctx.dataset.label}: ${formatKpiVal(ctx.parsed.y, (ctx.datasetIndex === 0 ? m1 : m2).fmt)}`
+            }
+          }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { font: { size: 11 }, maxRotation: 30 } },
+          x: { grid: { display: false }, ticks: { font: { size: 11 }, maxRotation: c.groupBy === 'master_product' ? 0 : 30, minRotation: 0 } },
           y: { position: 'left', beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 }, callback: fmtTick(m1.fmt) } },
           ...(useDualAxis ? { y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { font: { size: 11 }, callback: fmtTick(m2.fmt) } } } : {})
         }
