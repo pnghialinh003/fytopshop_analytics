@@ -549,7 +549,16 @@ window.OmniStore = (function () {
     return 0;
   }
 
+  function isGiftItem(itProdRaw, itVarRaw) {
+    const p = normText(itProdRaw);
+    const v = normText(itVarRaw);
+    if (v && /(?:hàng\s*tặng|quà\s*tặng|qùa\s*tặng|không\s*bán|\bgift\b)/i.test(v)) return true;
+    if (p && /(?:\[\s*(?:hàng|quà|qùa)\s*tặng|^(?:hàng|quà|qùa)\s*tặng|(?:hàng|quà|qùa)\s*tặng\s*không\s*bán)/i.test(p)) return true;
+    return false;
+  }
+
   function findMatchingSku(shopId, itSkuRaw, itProdRaw, itVarRaw) {
+    if (isGiftItem(itProdRaw, itVarRaw)) return null;
     const cache = getSkuCache();
     const list = cache.byShop.get(shopId || '');
     if (!list || list.length === 0) return null;
@@ -732,7 +741,7 @@ window.OmniStore = (function () {
     getFilteredOrders, getOrdersInWindow,
     aggregateRecords,
     upsertRecord,
-    upsertOrder, getProductSoldQty, getProductStockStats, detectPackQty, findMatchingSku, getMasterStockStats,
+    upsertOrder, getProductSoldQty, getProductStockStats, detectPackQty, isGiftItem, findMatchingSku, getMasterStockStats,
     destroyCharts,
     fmtVND,
     fmtFullVND,

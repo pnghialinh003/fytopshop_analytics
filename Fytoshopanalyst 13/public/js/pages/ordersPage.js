@@ -495,7 +495,6 @@ window.OmniPages.orders = {
     const byShopOrders = { shopee_api: 0, shopee_manual: 0, tiktok_api: 0 };
     const masterById = new Map((Store.state.data.masterProducts || []).map((m) => [m.id, m]));
     const masterPick = new Map();
-    const unmappedPick = new Map();
 
     prepOrders.forEach((o) => {
       if (byShopOrders[o.shop_id] !== undefined) byShopOrders[o.shop_id] += 1;
@@ -504,49 +503,34 @@ window.OmniPages.orders = {
         : [{ sku_id: o.sku_id, product: o.product, variant: '', qty: o.qty || 1 }];
 
       lines.forEach((it) => {
+        if (Store.isGiftItem && Store.isGiftItem(it.product, it.variant)) return;
         const rawQty = Math.max(1, Number(it.qty) || 1);
         const matchedSku = Store.findMatchingSku ? Store.findMatchingSku(o.shop_id, it.sku_id, it.product, it.variant) : null;
         const master = matchedSku && matchedSku.master_id ? masterById.get(matchedSku.master_id) : null;
-        if (master) {
-          const pack = Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1));
-          const units = rawQty * pack;
-          if (!masterPick.has(master.id)) {
-            masterPick.set(master.id, {
-              id: master.id,
-              code: master.code || '-',
-              name: master.name || 'Sản phẩm chính',
-              unit: master.unit || 'Hộp',
-              total: 0,
-              byShop: { shopee_api: 0, shopee_manual: 0, tiktok_api: 0 },
-              orderIds: new Set()
-            });
-          }
-          const rec = masterPick.get(master.id);
-          rec.total += units;
-          if (rec.byShop[o.shop_id] !== undefined) rec.byShop[o.shop_id] += units;
-          rec.orderIds.add(o.order_id);
-        } else {
-          const uKey = `${o.shop_id}||${it.product || ''}||${it.variant || ''}`;
-          if (!unmappedPick.has(uKey)) {
-            unmappedPick.set(uKey, {
-              shop_id: o.shop_id,
-              product: it.product || 'Sản phẩm chưa rõ tên',
-              variant: it.variant || '',
-              qty: 0,
-              orderIds: new Set()
-            });
-          }
-          const u = unmappedPick.get(uKey);
-          u.qty += rawQty;
-          u.orderIds.add(o.order_id);
+        if (!master) return;
+
+        const pack = Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1));
+        const units = rawQty * pack;
+        if (!masterPick.has(master.id)) {
+          masterPick.set(master.id, {
+            id: master.id,
+            code: master.code || '-',
+            name: master.name || 'Sản phẩm chính',
+            unit: master.unit || 'Hộp',
+            total: 0,
+            byShop: { shopee_api: 0, shopee_manual: 0, tiktok_api: 0 },
+            orderIds: new Set()
+          });
         }
+        const rec = masterPick.get(master.id);
+        rec.total += units;
+        if (rec.byShop[o.shop_id] !== undefined) rec.byShop[o.shop_id] += units;
+        rec.orderIds.add(o.order_id);
       });
     });
 
     const masterRows = Array.from(masterPick.values()).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
-    const unmappedRows = Array.from(unmappedPick.values()).sort((a, b) => b.qty - a.qty);
     const totalMasterUnits = masterRows.reduce((s, r) => s + r.total, 0);
-    const totalUnmappedQty = unmappedRows.reduce((s, r) => s + r.qty, 0);
     const oldestTime = prepOrders.length > 0 ? String(prepOrders[0].time || '').slice(0, 16) : '';
     const newestTime = prepOrders.length > 0 ? String(prepOrders[prepOrders.length - 1].time || '').slice(0, 16) : '';
 
@@ -577,7 +561,7 @@ window.OmniPages.orders = {
           </div>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             <div class="text-xs text-slate-500">Tổng số đơn</div>
             <div class="text-2xl font-bold ${mode === 'pending' ? 'text-amber-600' : 'text-sky-700'} mt-1">${prepOrders.length} <span class="text-xs font-medium text-slate-400">đơn</span></div>
@@ -594,12 +578,7 @@ window.OmniPages.orders = {
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             <div class="text-xs text-slate-500">Tổng SL Sản phẩm chính</div>
             <div class="text-2xl font-bold text-brand-700 mt-1">${totalMasterUnits.toLocaleString('vi-VN')}</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">${masterRows.length} mã SP chính (đã nhân combo)</div>
-          </div>
-          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-            <div class="text-xs text-slate-500">Mã sàn chưa gắn SP chính</div>
-            <div class="text-2xl font-bold ${unmappedRows.length > 0 ? 'text-rose-600' : 'text-emerald-600'} mt-1">${totalUnmappedQty.toLocaleString('vi-VN')}</div>
-            <div class="text-[11px] ${unmappedRows.length > 0 ? 'text-rose-500' : 'text-emerald-600'} mt-0.5">${unmappedRows.length > 0 ? `${unmappedRows.length} phân loại cần kiểm tra` : 'Tất cả đã gắn SP chính'}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${masterRows.length} mã SP chính (đã nhân combo, bỏ hàng tặng)</div>
           </div>
         </div>
 
@@ -607,7 +586,7 @@ window.OmniPages.orders = {
           <div class="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-bold text-slate-900">Phiếu nhặt hàng theo Sản phẩm chính</h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">Tự động cộng dồn từ 3 sàn và nhân sẵn hệ số combo (×2, ×3...)</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">Chỉ tính Sản phẩm chính từ 3 sàn (đã nhân hệ số combo và tự loại bỏ hàng tặng)</p>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -624,7 +603,7 @@ window.OmniPages.orders = {
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${masterRows.length === 0 ? `
-                  <tr><td colspan="6" class="py-10 text-center text-slate-400">${prepOrders.length === 0 ? 'Không có đơn hàng nào ở trạng thái này.' : 'Các đơn hiện tại chưa gắn mã Sản phẩm chính — xem mục bên dưới.'}</td></tr>
+                  <tr><td colspan="6" class="py-10 text-center text-slate-400">Không có Sản phẩm chính nào cần chuẩn bị ở trạng thái này.</td></tr>
                 ` : masterRows.map((r) => `
                   <tr class="hover:bg-slate-50">
                     <td class="py-3 px-4 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">${this.escHtml(r.code)}</td>
@@ -642,46 +621,11 @@ window.OmniPages.orders = {
           </div>
         </div>
 
-        ${unmappedRows.length > 0 ? `
-          <div class="bg-amber-50/60 rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
-            <div class="p-4 border-b border-amber-200/80 flex items-center justify-between gap-2">
-              <div>
-                <h3 class="text-sm font-bold text-amber-900">Sản phẩm sàn chưa gắn Sản phẩm chính</h3>
-                <p class="text-[11px] text-amber-700 mt-0.5">Nhớ lấy thêm các món này khi nhặt hàng, hoặc vào <strong>Sản phẩm → Danh mục sàn &amp; Quy đổi</strong> để gắn SP chính.</p>
-              </div>
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-200 text-amber-900">${totalUnmappedQty} sp</span>
-            </div>
-            <div class="overflow-x-auto bg-white">
-              <table class="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr class="bg-amber-50/40 text-slate-500 text-[11px] uppercase border-b border-slate-200">
-                    <th class="py-2.5 px-4 font-semibold">Gian hàng</th>
-                    <th class="py-2.5 px-4 font-semibold">Tên sản phẩm &amp; Phân loại trên sàn</th>
-                    <th class="py-2.5 px-4 font-semibold text-right">Số lượng đặt</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  ${unmappedRows.map((u) => {
-                    const meta = Store.SHOPS[u.shop_id] || Store.SHOPS.shopee_manual;
-                    return `
-                      <tr class="hover:bg-slate-50">
-                        <td class="py-2.5 px-4 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeText}">${meta.name}</span></td>
-                        <td class="py-2.5 px-4 text-slate-800">${this.escHtml(u.product)}${u.variant ? ` <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">${this.escHtml(u.variant)}</span>` : ''}</td>
-                        <td class="py-2.5 px-4 text-right font-bold text-amber-800">${u.qty}</td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ` : ''}
-
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-bold text-slate-900">Danh sách ${prepOrders.length} đơn hàng (${modeLabel})</h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">Sắp xếp từ đơn đặt sớm nhất (đơn từ tối hôm trước lên đầu) · Bấm vào dòng để xem chi tiết đơn</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">Sắp xếp từ đơn đặt sớm nhất · Bấm vào dòng để xem chi tiết đơn</p>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -691,7 +635,7 @@ window.OmniPages.orders = {
                   <th class="py-2.5 px-4 font-semibold">Mã đơn</th>
                   <th class="py-2.5 px-3 font-semibold">Thời gian đặt</th>
                   <th class="py-2.5 px-3 font-semibold">Gian hàng</th>
-                  <th class="py-2.5 px-3 font-semibold">Sản phẩm</th>
+                  <th class="py-2.5 px-3 font-semibold">Sản phẩm chính trong đơn</th>
                   <th class="py-2.5 px-3 font-semibold text-center">Trạng thái</th>
                 </tr>
               </thead>
@@ -699,9 +643,12 @@ window.OmniPages.orders = {
                 ${prepOrders.length === 0 ? `<tr><td colspan="5" class="py-8 text-center text-slate-400">Không có đơn hàng nào.</td></tr>` : prepOrders.map((o) => {
                   const meta = Store.SHOPS[o.shop_id] || Store.SHOPS.shopee_manual;
                   const badge = this.STATUS_BADGES[o.status] || 'bg-slate-100 text-slate-700';
-                  const itemsHtml = (Array.isArray(o.items) && o.items.length > 0)
-                    ? o.items.map((it) => `<div>${this.escHtml(it.product || '')}${it.variant ? ` <span class="text-slate-400">[${this.escHtml(it.variant)}]</span>` : ''} <strong class="text-slate-900">×${it.qty || 1}</strong></div>`).join('')
-                    : `<div>${this.escHtml(o.product || '')} <strong class="text-slate-900">×${o.qty || 1}</strong></div>`;
+                  const rawLines = (Array.isArray(o.items) && o.items.length > 0)
+                    ? o.items
+                    : [{ sku_id: o.sku_id, product: o.product, variant: '', qty: o.qty || 1 }];
+                  const mainLines = rawLines.filter((it) => !(Store.isGiftItem && Store.isGiftItem(it.product, it.variant)));
+                  const showLines = mainLines.length > 0 ? mainLines : rawLines;
+                  const itemsHtml = showLines.map((it) => `<div>${this.escHtml(it.product || '')}${it.variant ? ` <span class="text-slate-400">[${this.escHtml(it.variant)}]</span>` : ''} <strong class="text-slate-900">×${it.qty || 1}</strong></div>`).join('');
                   return `
                     <tr class="hover:bg-slate-50 cursor-pointer" data-prep-oid="${this.escHtml(o.order_id)}">
                       <td class="py-2.5 px-4 font-mono font-semibold text-brand-700 whitespace-nowrap">${this.escHtml(o.order_id)}</td>
@@ -786,12 +733,12 @@ window.OmniPages.orders = {
     const printBtn = document.getElementById('btn-prep-print');
     if (printBtn) {
       printBtn.addEventListener('click', () => {
-        this.printPrepList({ modeLabel, prepOrders, byShopOrders, masterRows, unmappedRows, oldestTime, newestTime });
+        this.printPrepList({ modeLabel, prepOrders, byShopOrders, masterRows, oldestTime, newestTime });
       });
     }
   },
 
-  printPrepList({ modeLabel, prepOrders, byShopOrders, masterRows, unmappedRows, oldestTime, newestTime }) {
+  printPrepList({ modeLabel, prepOrders, byShopOrders, masterRows, oldestTime, newestTime }) {
     const Store = window.OmniStore;
     const nowStr = new Date().toLocaleString('vi-VN');
     const win = window.open('', '_blank', 'width=860,height=720');
@@ -820,7 +767,7 @@ window.OmniPages.orders = {
         <div><strong>Shopee Mall:</strong> ${byShopOrders.shopee_manual}</div>
         <div><strong>TikTok Shop:</strong> ${byShopOrders.tiktok_api}</div>
       </div>
-      <h3>1. Sản phẩm chính cần lấy</h3>
+      <h3>Sản phẩm chính cần lấy</h3>
       <table><thead><tr><th>Mã SP</th><th>Tên Sản phẩm chính</th><th class="num">Shopee Thường</th><th class="num">Shopee Mall</th><th class="num">TikTok</th><th class="num">Tổng cần lấy</th></tr></thead><tbody>
         ${masterRows.length === 0 ? '<tr><td colspan="6">Không có sản phẩm chính nào.</td></tr>' : masterRows.map((r) => `<tr>
           <td>${this.escHtml(r.code)}</td><td>${this.escHtml(r.name)}</td>
@@ -828,9 +775,6 @@ window.OmniPages.orders = {
           <td class="num bold">${r.total} ${this.escHtml(r.unit)}</td>
         </tr>`).join('')}
       </tbody></table>
-      ${unmappedRows.length > 0 ? `<h3>2. Sản phẩm sàn chưa gắn SP chính</h3><table><thead><tr><th>Gian hàng</th><th>Tên sản phẩm trên sàn</th><th class="num">SL</th></tr></thead><tbody>
-        ${unmappedRows.map((u) => `<tr><td>${this.escHtml(Store.SHOPS[u.shop_id]?.name || u.shop_id)}</td><td>${this.escHtml(u.product)}${u.variant ? ` [${this.escHtml(u.variant)}]` : ''}</td><td class="num bold">${u.qty}</td></tr>`).join('')}
-      </tbody></table>` : ''}
       <script>window.onload = function(){ window.print(); };</script>
       </body></html>`);
     win.document.close();
