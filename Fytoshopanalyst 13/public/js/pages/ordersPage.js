@@ -592,7 +592,7 @@ window.OmniPages.orders = {
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" id="btn-prep-sync-fast" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm transition">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Đồng bộ nhanh (Hôm qua → Hôm nay)
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Cập nhật
             </button>
             <button type="button" id="btn-prep-print" ${prepOrders.length === 0 ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs font-semibold shadow-sm transition">
               <i data-lucide="printer" class="w-3.5 h-3.5"></i> In phiếu nhặt hàng
@@ -747,7 +747,7 @@ window.OmniPages.orders = {
 
         syncBtn.disabled = true;
         const origHtml = syncBtn.innerHTML;
-        syncBtn.textContent = 'Đang đồng bộ...';
+        syncBtn.textContent = 'Đang cập nhật...';
 
         let okCount = 0;
         const errs = [];
@@ -768,7 +768,7 @@ window.OmniPages.orders = {
 
         if (Store.initCloudSync) await Store.initCloudSync(() => window.OmniApp.renderCurrentPage());
         if (okCount > 0) {
-          Store.showToast(`Đã đồng bộ nhanh ${okCount}/${shopsToSync.length} shop (Hôm qua → Hôm nay)!`);
+          Store.showToast(`Đã cập nhật ${okCount}/${shopsToSync.length} shop (Hôm qua → Hôm nay)!`);
         }
         if (errs.length > 0) {
           Store.showToast(`Chưa đồng bộ được: ${errs.join(' · ')}`, 'error');

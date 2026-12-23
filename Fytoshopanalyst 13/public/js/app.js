@@ -271,7 +271,7 @@ window.OmniApp = (function () {
               <div class="flex items-center gap-1.5">
                 <a href="${r.authUrl}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-semibold text-slate-700">Ủy quyền</a>
                 <button type="button" data-sync-products="${r.id}" class="px-2.5 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold">Kéo SP</button>
-                <button type="button" data-sync-shop="${r.id}" class="px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">Đồng bộ</button>
+                <button type="button" data-sync-shop="${r.id}" class="px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">Cập nhật</button>
               </div>
             </div>
           `).join('')}
@@ -336,7 +336,7 @@ window.OmniApp = (function () {
         } catch (err) {
           Store.showToast(err.message, 'error');
           btn.disabled = false;
-          btn.textContent = 'Đồng bộ';
+          btn.textContent = 'Cập nhật';
         }
       });
     });
