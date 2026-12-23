@@ -72,6 +72,7 @@ app.get('/api/v1/oauth/tiktok-ads/callback', async (req, res) => {
     const authCode = req.query.auth_code || req.query.code;
     if (!authCode) return res.status(400).send('Thiếu tham số auth_code từ TikTok for Business.');
     await tiktokAdsClient.exchangeAuthCode(String(authCode));
+    try { await tiktokAdsClient.syncDailyAds(14); } catch (e) { console.warn('[TikTok Ads Initial Sync]', e.message); }
     res.redirect('/?tiktok_ads_connected=1');
   } catch (err) {
     res.status(500).send(`<h3>Lỗi đổi token TikTok Ads</h3><p>${err.message}</p><a href="/">Quay lại Fyto Ecom</a>`);

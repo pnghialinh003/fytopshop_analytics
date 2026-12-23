@@ -175,26 +175,64 @@ async function syncDailyAds(days = 7, opts = {}) {
 
   const gmvMaxByDate = new Map();
   const basicByDate = new Map();
+  const warnings = [];
+
+  // Split date range into <= 30-day chunks (TikTok stat_time_day API limit)
+  const dateChunks = [];
+  {
+    let cur = new Date(`${startDate}T00:00:00Z`);
+    const endDt = new Date(`${endDate}T00:00:00Z`);
+    const fmt = (d) => d.toISOString().slice(0, 10);
+    while (cur <= endDt) {
+      const chunkEnd = new Date(Math.min(endDt.getTime(), cur.getTime() + 29 * 86400000));
+      dateChunks.push([fmt(cur), fmt(chunkEnd)]);
+      cur = new Date(chunkEnd.getTime() + 86400000);
+    }
+  }
 
   for (const advId of advIds) {
-    // 1. GMV Max Report
     const advStores = storesByAdv.get(advId) || [];
-    if (advStores.length > 0) {
-      const storeIds = advStores.map((s) => s.store_id);
-      try {
-        const rep = await ttAdsFetch('/report/gmv_max/get/', {
-          accessToken,
-          query: {
-            advertiser_id: advId,
-            store_ids: JSON.stringify(storeIds),
-            start_date: startDate,
-            end_date: endDate,
-            dimensions: JSON.stringify(['stat_time_day']),
-            metrics: JSON.stringify(['cost', 'orders', 'gross_revenue', 'roi']),
-            page_size: 100
+    for (const [cStart, cEnd] of dateChunks) {
+      // 1. GMV Max Report (Official endpoint: GET /open_api/v1.3/gmv_max/report/get/)
+      if (advStores.length > 0) {
+        const storeIds = advStores.map((s) => s.store_id);
+        let gmvRows = [];
+        try {
+          const rep = await ttAdsFetch('/gmv_max/report/get/', {
+            accessToken,
+            query: {
+              advertiser_id: advId,
+              store_ids: JSON.stringify(storeIds),
+              start_date: cStart,
+              end_date: cEnd,
+              dimensions: JSON.stringify(['stat_time_day']),
+              metrics: JSON.stringify(['cost', 'orders', 'gross_revenue', 'roi']),
+              page_size: 100
+            }
+          });
+          gmvRows = Array.isArray(rep.list) ? rep.list : [];
+        } catch (err1) {
+          // Fallback: some accounts require campaign_id + stat_time_day dimensions
+          try {
+            const rep2 = await ttAdsFetch('/gmv_max/report/get/', {
+              accessToken,
+              query: {
+                advertiser_id: advId,
+                store_ids: JSON.stringify(storeIds),
+                start_date: cStart,
+                end_date: cEnd,
+                dimensions: JSON.stringify(['campaign_id', 'stat_time_day']),
+                metrics: JSON.stringify(['cost', 'orders', 'gross_revenue', 'roi']),
+                page_size: 1000
+              }
+            });
+            gmvRows = Array.isArray(rep2.list) ? rep2.list : [];
+          } catch (err2) {
+            warnings.push(`GMV Max ${advId} (${cStart}..${cEnd}): ${err1.message} | fallback: ${err2.message}`);
+            console.warn(`[TikTok GMV Max Report ${advId}]`, err1.message);
           }
-        });
-        for (const row of rep.list || []) {
+        }
+        for (const row of gmvRows) {
           const dt = String(row.dimensions?.stat_time_day || '').slice(0, 10);
           if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) continue;
           const m = row.metrics || {};
@@ -204,40 +242,39 @@ async function syncDailyAds(days = 7, opts = {}) {
           cur.orders += Number(m.orders) || 0;
           gmvMaxByDate.set(dt, cur);
         }
-      } catch (err) {
-        console.warn(`[TikTok GMV Max Report ${advId}]`, err.message);
       }
-    }
 
-    // 2. Basic TikTok Ads Report
-    try {
-      const rep = await ttAdsFetch('/report/integrated/get/', {
-        accessToken,
-        query: {
-          advertiser_id: advId,
-          report_type: 'BASIC',
-          data_level: 'AUCTION_ADVERTISER',
-          dimensions: JSON.stringify(['stat_time_day']),
-          metrics: JSON.stringify(['spend', 'impressions', 'clicks', 'conversion', 'total_purchase_value']),
-          start_date: startDate,
-          end_date: endDate,
-          page_size: 100
+      // 2. Basic TikTok Ads Report
+      try {
+        const rep = await ttAdsFetch('/report/integrated/get/', {
+          accessToken,
+          query: {
+            advertiser_id: advId,
+            report_type: 'BASIC',
+            data_level: 'AUCTION_ADVERTISER',
+            dimensions: JSON.stringify(['stat_time_day']),
+            metrics: JSON.stringify(['spend', 'impressions', 'clicks', 'conversion', 'total_purchase_value']),
+            start_date: cStart,
+            end_date: cEnd,
+            page_size: 100
+          }
+        });
+        for (const row of rep.list || []) {
+          const dt = String(row.dimensions?.stat_time_day || '').slice(0, 10);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) continue;
+          const m = row.metrics || {};
+          const cur = basicByDate.get(dt) || { spend: 0, revenue: 0, impressions: 0, clicks: 0, conversions: 0 };
+          cur.spend += Number(m.spend) || 0;
+          cur.revenue += Number(m.total_purchase_value) || 0;
+          cur.impressions += Number(m.impressions) || 0;
+          cur.clicks += Number(m.clicks) || 0;
+          cur.conversions += Number(m.conversion) || 0;
+          basicByDate.set(dt, cur);
         }
-      });
-      for (const row of rep.list || []) {
-        const dt = String(row.dimensions?.stat_time_day || '').slice(0, 10);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) continue;
-        const m = row.metrics || {};
-        const cur = basicByDate.get(dt) || { spend: 0, revenue: 0, impressions: 0, clicks: 0, conversions: 0 };
-        cur.spend += Number(m.spend) || 0;
-        cur.revenue += Number(m.total_purchase_value) || 0;
-        cur.impressions += Number(m.impressions) || 0;
-        cur.clicks += Number(m.clicks) || 0;
-        cur.conversions += Number(m.conversion) || 0;
-        basicByDate.set(dt, cur);
+      } catch (err) {
+        warnings.push(`Basic Ads ${advId} (${cStart}..${cEnd}): ${err.message}`);
+        console.warn(`[TikTok Basic Ads Report ${advId}]`, err.message);
       }
-    } catch (err) {
-      console.warn(`[TikTok Basic Ads Report ${advId}]`, err.message);
     }
   }
 
@@ -360,7 +397,8 @@ async function syncDailyAds(days = 7, opts = {}) {
     totalSpend,
     totalRevenue,
     advertisersCount: advIds.length,
-    storesCount: totalStores
+    storesCount: totalStores,
+    warnings
   };
 }
 
