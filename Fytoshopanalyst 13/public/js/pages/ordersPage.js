@@ -501,7 +501,7 @@ window.OmniPages.orders = {
   renderPrepSummary(container) {
     const Store = window.OmniStore;
     const sf = Store.state.filters.shop || 'all';
-    const mode = Store.state.filters.prepMode || 'pending'; // 'pending' | 'processed' | 'both'
+    const mode = Store.state.filters.prepMode || 'both'; // 'both' | 'processed' | 'pending'
     const nowMs = Date.now();
     const LATE_THRESHOLD_MS = 12 * 3600 * 1000;
 
@@ -582,9 +582,9 @@ window.OmniPages.orders = {
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2">
             <div class="inline-flex bg-slate-100 p-1 rounded-xl text-xs" id="prep-mode-tabs">
-              <button type="button" data-pmode="pending" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'pending' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Chờ xử lý (${pendingList.length})</button>
-              <button type="button" data-pmode="processed" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'processed' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Đã xử lý (${processedList.length})</button>
               <button type="button" data-pmode="both" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'both' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Tất cả (${pendingList.length + processedList.length})</button>
+              <button type="button" data-pmode="processed" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'processed' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Đã xử lý (${processedList.length})</button>
+              <button type="button" data-pmode="pending" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'pending' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Chờ xử lý (${pendingList.length})</button>
             </div>
             ${lateCount > 0
               ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> ${lateCount} đơn quá 12 giờ · Cảnh báo giao trễ</span>`
