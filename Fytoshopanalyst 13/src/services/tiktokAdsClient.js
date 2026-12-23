@@ -417,12 +417,18 @@ async function getHourlyAdsPerformance(startDate, endDate) {
     : (token.external_shop_id && token.external_shop_id !== 'tiktok_ads' ? [String(token.external_shop_id)] : []);
   if (advIds.length === 0) return { ok: false, reason: 'Không tìm thấy TK quảng cáo', hours: {} };
 
-  // Cap hourly query to last 14 days within selected range for speed & API limits
-  const endDt = new Date(`${endDate}T00:00:00Z`);
-  const minDt = new Date(`${startDate}T00:00:00Z`);
-  const capStart = new Date(Math.max(minDt.getTime(), endDt.getTime() - 13 * 86400000));
-  const qStart = capStart.toISOString().slice(0, 10);
-  const qEnd = endDate;
+  // TikTok stat_time_hour requires max 1-day span per request; fetch up to 7 most recent days in range
+  const dates = [];
+  {
+    let cur = new Date(`${endDate}T00:00:00Z`);
+    const minDt = new Date(`${startDate}T00:00:00Z`);
+    while (cur >= minDt && dates.length < 7) {
+      dates.push(cur.toISOString().slice(0, 10));
+      cur = new Date(cur.getTime() - 86400000);
+    }
+  }
+  const qStart = dates[dates.length - 1] || startDate;
+  const qEnd = dates[0] || endDate;
 
   const hours = {};
   for (let h = 0; h < 24; h++) {
@@ -435,49 +441,39 @@ async function getHourlyAdsPerformance(startDate, endDate) {
     let advStores = (meta.stores || []).filter((s) => String(s.advertiser_id) === advId);
     if (advStores.length === 0) advStores = await fetchGmvMaxStores(accessToken, advId);
 
-    // 1. GMV Max hourly
+    // 1. GMV Max hourly (1 day per request with campaign_id + stat_time_hour)
     if (advStores.length > 0) {
       const storeIds = advStores.map((s) => s.store_id);
-      let rows = [];
-      const dimAttempts = [
-        ['store_id', 'stat_time_hour'],
-        ['campaign_id', 'stat_time_hour']
-      ];
-      let lastGmvErr = '';
-      for (const dims of dimAttempts) {
+      await Promise.all(dates.map(async (ymd) => {
         try {
           const rep = await ttAdsFetch('/gmv_max/report/get/', {
             accessToken,
             query: {
               advertiser_id: advId,
               store_ids: JSON.stringify(storeIds),
-              start_date: qStart,
-              end_date: qEnd,
-              dimensions: JSON.stringify(dims),
+              start_date: ymd,
+              end_date: ymd,
+              dimensions: JSON.stringify(['campaign_id', 'stat_time_hour']),
               metrics: JSON.stringify(['cost', 'orders', 'gross_revenue']),
               page_size: 1000
             }
           });
-          rows = Array.isArray(rep.list) ? rep.list : [];
-          lastGmvErr = '';
-          break;
+          for (const r of rep.list || []) {
+            const ts = String(r.dimensions?.stat_time_hour || '');
+            const mHr = ts.match(/\s(\d{2}):/);
+            if (!mHr) continue;
+            const h = Number(mHr[1]);
+            if (h < 0 || h > 23) continue;
+            const m = r.metrics || {};
+            hours[h].spend += Number(m.cost) || 0;
+            hours[h].revenue += Number(m.gross_revenue) || 0;
+            hours[h].orders += Number(m.orders) || 0;
+            gotRows++;
+          }
         } catch (err) {
-          lastGmvErr = `${dims.join('+')}: ${err.message}`;
+          warnings.push(`GMV Max hourly ${advId} (${ymd}): ${err.message}`);
         }
-      }
-      if (lastGmvErr) warnings.push(`GMV Max hourly ${advId}: ${lastGmvErr}`);
-      for (const r of rows) {
-        const ts = String(r.dimensions?.stat_time_hour || '');
-        const mHr = ts.match(/\s(\d{2}):/);
-        if (!mHr) continue;
-        const h = Number(mHr[1]);
-        if (h < 0 || h > 23) continue;
-        const m = r.metrics || {};
-        hours[h].spend += Number(m.cost) || 0;
-        hours[h].revenue += Number(m.gross_revenue) || 0;
-        hours[h].orders += Number(m.orders) || 0;
-        gotRows++;
-      }
+      }));
     }
 
     // 2. Basic TikTok Ads hourly (for impressions/clicks/CTR if any)
