@@ -439,39 +439,33 @@ async function getHourlyAdsPerformance(startDate, endDate) {
     if (advStores.length > 0) {
       const storeIds = advStores.map((s) => s.store_id);
       let rows = [];
-      try {
-        const rep = await ttAdsFetch('/gmv_max/report/get/', {
-          accessToken,
-          query: {
-            advertiser_id: advId,
-            store_ids: JSON.stringify(storeIds),
-            start_date: qStart,
-            end_date: qEnd,
-            dimensions: JSON.stringify(['stat_time_hour']),
-            metrics: JSON.stringify(['cost', 'orders', 'gross_revenue']),
-            page_size: 1000
-          }
-        });
-        rows = Array.isArray(rep.list) ? rep.list : [];
-      } catch (err1) {
+      const dimAttempts = [
+        ['store_id', 'stat_time_hour'],
+        ['campaign_id', 'stat_time_hour']
+      ];
+      let lastGmvErr = '';
+      for (const dims of dimAttempts) {
         try {
-          const rep2 = await ttAdsFetch('/gmv_max/report/get/', {
+          const rep = await ttAdsFetch('/gmv_max/report/get/', {
             accessToken,
             query: {
               advertiser_id: advId,
               store_ids: JSON.stringify(storeIds),
               start_date: qStart,
               end_date: qEnd,
-              dimensions: JSON.stringify(['campaign_id', 'stat_time_hour']),
+              dimensions: JSON.stringify(dims),
               metrics: JSON.stringify(['cost', 'orders', 'gross_revenue']),
               page_size: 1000
             }
           });
-          rows = Array.isArray(rep2.list) ? rep2.list : [];
-        } catch (err2) {
-          warnings.push(`GMV Max hourly ${advId}: ${err1.message}`);
+          rows = Array.isArray(rep.list) ? rep.list : [];
+          lastGmvErr = '';
+          break;
+        } catch (err) {
+          lastGmvErr = `${dims.join('+')}: ${err.message}`;
         }
       }
+      if (lastGmvErr) warnings.push(`GMV Max hourly ${advId}: ${lastGmvErr}`);
       for (const r of rows) {
         const ts = String(r.dimensions?.stat_time_hour || '');
         const mHr = ts.match(/\s(\d{2}):/);
