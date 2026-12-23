@@ -222,7 +222,8 @@ app.get('/api/v1/ads/hourly', async (req, res) => {
         ok: Boolean(v?.ok),
         daysFetched: v?.daysFetched || 0,
         rows: v?.rows || 0,
-        error: v?.error || (v?.warnings?.[0] || '')
+        error: v?.error || (v?.warnings?.[0] || ''),
+        warnings: v?.warnings || []
       }]))
     };
     hourlyAdsCache.set(cacheKey, { ts: Date.now(), payload });

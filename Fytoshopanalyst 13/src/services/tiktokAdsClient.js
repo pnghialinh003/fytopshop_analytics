@@ -476,6 +476,73 @@ async function getHourlyAdsPerformance(startDate, endDate) {
       }));
     }
 
+    // 1b. GMV Max Product-level impressions & clicks (try hourly first, fallback to daily totals)
+    if (advStores.length > 0) {
+      const storeIds = advStores.map((s) => s.store_id);
+      let gotHourlyClicks = false;
+      await Promise.all(dates.map(async (ymd) => {
+        for (const dims of [['item_group_id', 'stat_time_hour'], ['campaign_id', 'item_group_id', 'stat_time_hour']]) {
+          try {
+            const rep = await ttAdsFetch('/gmv_max/report/get/', {
+              accessToken,
+              query: {
+                advertiser_id: advId,
+                store_ids: JSON.stringify(storeIds),
+                start_date: ymd,
+                end_date: ymd,
+                dimensions: JSON.stringify(dims),
+                metrics: JSON.stringify(['product_impressions', 'product_clicks']),
+                page_size: 1000
+              }
+            });
+            for (const r of rep.list || []) {
+              const ts = String(r.dimensions?.stat_time_hour || '');
+              const mHr = ts.match(/\s(\d{2}):/);
+              if (!mHr) continue;
+              const h = Number(mHr[1]);
+              if (h < 0 || h > 23) continue;
+              const m = r.metrics || {};
+              hours[h].impressions += Number(m.product_impressions) || 0;
+              hours[h].clicks += Number(m.product_clicks) || 0;
+              gotHourlyClicks = true;
+            }
+            break;
+          } catch (err) {
+            if (ymd === dates[0]) warnings.push(`GMV Max clicks ${dims.join('+')}: ${err.message}`);
+          }
+        }
+      }));
+
+      // If hourly product clicks not supported, pull daily product clicks/impressions so we at least have exact totals
+      if (!gotHourlyClicks) {
+        try {
+          const repDay = await ttAdsFetch('/gmv_max/report/get/', {
+            accessToken,
+            query: {
+              advertiser_id: advId,
+              store_ids: JSON.stringify(storeIds),
+              start_date: qStart,
+              end_date: qEnd,
+              dimensions: JSON.stringify(['item_group_id']),
+              metrics: JSON.stringify(['product_impressions', 'product_clicks', 'cost', 'orders', 'gross_revenue']),
+              page_size: 1000
+            }
+          });
+          let sumImp = 0, sumClk = 0;
+          for (const r of repDay.list || []) {
+            const m = r.metrics || {};
+            sumImp += Number(m.product_impressions) || 0;
+            sumClk += Number(m.product_clicks) || 0;
+          }
+          if (sumImp > 0 || sumClk > 0) {
+            warnings.push(`DAILY_PRODUCT_CLICKS_ONLY: imp=${sumImp}, clicks=${sumClk}`);
+          }
+        } catch (err) {
+          warnings.push(`GMV Max daily clicks: ${err.message}`);
+        }
+      }
+    }
+
     // 2. Basic TikTok Ads hourly (for impressions/clicks/CTR if any)
     try {
       const rep = await ttAdsFetch('/report/integrated/get/', {
