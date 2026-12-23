@@ -19,6 +19,14 @@ window.OmniPages.product_analytics = {
     });
   },
 
+  shortProductLabel(name) {
+    let out = String(name || '').trim();
+    out = out.replace(/^(?:thực\s*phẩm\s*bảo\s*v[ệếe]\s*sức\s*kh[ỏo]e|tpbvsk|thực\s*phẩm\s*chức\s*năng|tpcn)\s+/i, '');
+    out = out.replace(/\s+(\d+)\s*(ml|g|mg|viên|lọ|hộp)\b/gi, ' $1$2');
+    out = out.replace(/\s+/g, ' ').trim();
+    return out.length > 22 ? `${out.slice(0, 22)}…` : out;
+  },
+
   extractOrderMasterLines(o, masterMap) {
     const Store = window.OmniStore;
     const out = [];
@@ -289,12 +297,11 @@ window.OmniPages.product_analytics = {
     if (!el || !activeProducts.length) return;
 
     const top = [...activeProducts].sort((a, b) => b.gmv - a.gmv || b.orders - a.orders).slice(0, 10);
-    const shortName = (p) => (p.name.length > 26 ? `${p.name.slice(0, 26)}…` : p.name);
 
     Store.state.charts[chartKey] = new Chart(el, {
       type: 'bar',
       data: {
-        labels: top.map(shortName),
+        labels: top.map((p) => this.shortProductLabel(p.name)),
         datasets: [
           {
             label: 'Doanh số GMV (tr)',
@@ -320,6 +327,10 @@ window.OmniPages.product_analytics = {
           legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } },
           tooltip: {
             callbacks: {
+              title: (items) => {
+                const p = top[items[0]?.dataIndex];
+                return p ? `${p.name} (${p.code})` : '';
+              },
               afterBody: (items) => {
                 const idx = items[0]?.dataIndex;
                 const p = top[idx];
@@ -329,7 +340,7 @@ window.OmniPages.product_analytics = {
           }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+          x: { grid: { display: false }, ticks: { font: { size: 11 }, maxRotation: 0, minRotation: 0, autoSkip: false } },
           yGmv: {
             type: 'linear',
             position: 'left',
@@ -539,7 +550,7 @@ window.OmniPages.product_analytics = {
               </div>
               <select id="pa-monthly-master" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 font-medium text-slate-700 max-w-[200px]">
                 <option value="all" ${monthlyMasterId === 'all' ? 'selected' : ''}>Tất cả Sản phẩm chính</option>
-                ${masters.map((m) => `<option value="${m.id}" ${monthlyMasterId === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}
+                ${masters.map((m) => `<option value="${m.id}" title="${m.name}" ${monthlyMasterId === m.id ? 'selected' : ''}>${this.shortProductLabel(m.name)}</option>`).join('')}
               </select>
             </div>
             ${monthlyData.length === 0
@@ -654,7 +665,10 @@ window.OmniPages.product_analytics = {
       Store.state.charts.paWeeklyGmv = new Chart(wCanvas, {
         type: 'bar',
         data: {
-          labels: weeklyData.buckets.map((b) => b.label),
+          labels: weeklyData.buckets.map((b) => {
+            const m = b.label.match(/^(.+?)\s*\((.+)\)$/);
+            return m ? [m[1], m[2]] : b.label;
+          }),
           datasets: [
             {
               type: 'bar',
@@ -685,6 +699,10 @@ window.OmniPages.product_analytics = {
             legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } },
             tooltip: {
               callbacks: {
+                title: (items) => {
+                  const b = weeklyData.buckets[items[0]?.dataIndex];
+                  return b ? b.label : '';
+                },
                 afterBody: (items) => {
                   const b = weeklyData.buckets[items[0]?.dataIndex];
                   if (!b) return '';
