@@ -252,6 +252,7 @@ window.OmniPages.analytics = {
       if (sid.endsWith('_split')) continue;
       if (sf !== 'all' && sid !== sf) continue;
       if (/^\d{4}-\d{2}-\d{2}$/.test(period)) {
+        if (period < win.start || period > win.end) continue;
         const cur = dailyBucket.get(period) || { period, product_card: 0, affiliate: 0, video: 0, live: 0, ads: 0, live_aff: 0, live_seller: 0, video_aff: 0, video_seller: 0 };
         cur.product_card += Number(val.product_card) || 0;
         cur.affiliate += Number(val.affiliate) || 0;
@@ -322,7 +323,7 @@ window.OmniPages.analytics = {
         <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-sm font-bold text-slate-900">Chi tiết Nguồn Doanh thu theo ${granLabelMap[gran]} (${breakdownRows.length} kỳ)</h3>
-            <span class="text-[11px] text-slate-500">${hasExactDailyRows ? 'Cộng dồn trực tiếp từ các ngày đã nạp file' : 'Tổng hợp từ dữ liệu tháng đã nạp'}</span>
+            <span class="text-[11px] text-slate-500">Chỉ hiển thị trong khung thời gian đang chọn (${win.label})</span>
           </div>
           <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs">
             ${['day', 'week', 'month', 'year'].map(g => `
