@@ -522,11 +522,17 @@ window.OmniPages.orders = {
     let lateCount = 0;
 
     const prepOrderMeta = prepOrders.map((o) => {
-      const startMs = this.parseOrderTimeMs(o.paid_time || o.time);
-      const elapsedMs = Number.isFinite(startMs) ? Math.max(0, nowMs - startMs) : NaN;
-      const isLate = Number.isFinite(elapsedMs) && elapsedMs > LATE_THRESHOLD_MS;
+      const isProcessed = o.status === 'Đã xử lý';
+      const prepTimeStr = isProcessed ? String(o.prepared_time || '').trim() : '';
+      const prepMs = prepTimeStr ? this.parseOrderTimeMs(prepTimeStr) : NaN;
+      const elapsedMs = Number.isFinite(prepMs) ? Math.max(0, nowMs - prepMs) : NaN;
+      const isLate = isProcessed && Number.isFinite(elapsedMs) && elapsedMs > LATE_THRESHOLD_MS;
       if (isLate) lateCount += 1;
-      return { o, elapsedMs, isLate };
+      return { o, isProcessed, prepTimeStr, elapsedMs, isLate };
+    }).sort((a, b) => {
+      if (a.isLate !== b.isLate) return a.isLate ? -1 : 1;
+      if (a.isProcessed && b.isProcessed) return String(a.prepTimeStr || '9').localeCompare(String(b.prepTimeStr || '9'));
+      return 0;
     });
 
     prepOrders.forEach((o) => {
@@ -658,7 +664,7 @@ window.OmniPages.orders = {
           <div class="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-bold text-slate-900">Danh sách ${prepOrders.length} đơn hàng (${modeLabel})</h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">Sắp xếp theo thời gian chuẩn bị lâu nhất lên đầu · Cảnh báo giao trễ khi quá 12 tiếng</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">Hiển thị mốc giờ ấn chuẩn bị hàng · Cảnh báo giao trễ nếu từ lúc ấn chuẩn bị quá 12 tiếng</p>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -673,11 +679,18 @@ window.OmniPages.orders = {
                 </tr>
               </thead>
               <tbody id="prep-orders-tbody" class="divide-y divide-slate-100">
-                ${prepOrderMeta.length === 0 ? `<tr><td colspan="5" class="py-8 text-center text-slate-400">Không có đơn hàng nào.</td></tr>` : prepOrderMeta.map(({ o, elapsedMs, isLate }) => {
+                ${prepOrderMeta.length === 0 ? `<tr><td colspan="5" class="py-8 text-center text-slate-400">Không có đơn hàng nào.</td></tr>` : prepOrderMeta.map(({ o, isProcessed, prepTimeStr, elapsedMs, isLate }) => {
                   const meta = Store.SHOPS[o.shop_id] || Store.SHOPS.shopee_manual;
                   const badge = this.STATUS_BADGES[o.status] || 'bg-slate-100 text-slate-700';
-                  const elapsedText = Number.isFinite(elapsedMs) ? this.formatPrepElapsed(elapsedMs) : '—';
+                  const elapsedText = Number.isFinite(elapsedMs) ? this.formatPrepElapsed(elapsedMs) : '';
                   const isWarnSoon = !isLate && Number.isFinite(elapsedMs) && elapsedMs >= 6 * 3600 * 1000;
+                  const prepCellHtml = !isProcessed
+                    ? `<span class="text-slate-400 italic">Chưa chuẩn bị</span>`
+                    : prepTimeStr
+                      ? `<div class="font-semibold ${isLate ? 'text-rose-700' : isWarnSoon ? 'text-amber-700' : 'text-slate-800'}">${this.escHtml(prepTimeStr.slice(0, 16))}</div>
+                         <div class="text-[11px] ${isLate ? 'text-rose-600 font-medium' : 'text-slate-400'}">Đã qua ${this.escHtml(elapsedText)}</div>
+                         ${isLate ? `<span class="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">Cảnh báo giao trễ</span>` : ''}`
+                      : `<span class="text-slate-400 text-[11px]">Chưa có mốc giờ (hãy đồng bộ lại)</span>`;
                   const rawLines = (Array.isArray(o.items) && o.items.length > 0)
                     ? o.items
                     : [{ sku_id: o.sku_id, product: o.product, variant: '', qty: o.qty || 1 }];
@@ -687,10 +700,7 @@ window.OmniPages.orders = {
                   return `
                     <tr class="hover:bg-slate-50 cursor-pointer ${isLate ? 'bg-rose-50/40' : ''}" data-prep-oid="${this.escHtml(o.order_id)}">
                       <td class="py-2.5 px-4 font-mono font-semibold text-brand-700 whitespace-nowrap">${this.escHtml(o.order_id)}</td>
-                      <td class="py-2.5 px-3 whitespace-nowrap">
-                        <div class="font-semibold ${isLate ? 'text-rose-700' : isWarnSoon ? 'text-amber-700' : 'text-slate-700'}">${this.escHtml(elapsedText)}</div>
-                        ${isLate ? `<span class="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">Cảnh báo giao trễ</span>` : ''}
-                      </td>
+                      <td class="py-2.5 px-3 whitespace-nowrap">${prepCellHtml}</td>
                       <td class="py-2.5 px-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeText}">${meta.name}</span></td>
                       <td class="py-2.5 px-3 text-slate-700 max-w-md">${itemsHtml}</td>
                       <td class="py-2.5 px-3 text-center whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${badge}">${this.escHtml(o.status)}</span></td>

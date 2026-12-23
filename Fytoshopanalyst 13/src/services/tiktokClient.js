@@ -352,6 +352,7 @@ async function syncDailyMetrics(days = 7, options = {}) {
     }
   }
 
+  const existingTtById = new Map((existingDb.orders || []).filter(x => x.shop_id === 'tiktok_api').map(x => [String(x.order_id), x]));
   const orders = [];
   const affectedDates = {};
   for (const order of rawOrderMap.values()) {
@@ -360,6 +361,12 @@ async function syncDailyMetrics(days = 7, options = {}) {
       const paidTimeStr = status === 'Chưa thanh toán'
         ? ''
         : (Number(order.paid_time) > 0 ? toVnDateTime(order.paid_time).timeStr : timeStr);
+      const prevTtPrepared = existingTtById.get(String(order.id))?.prepared_time || '';
+      const preparedTimeStr = Number(order.rts_time) > 0
+        ? toVnDateTime(order.rts_time).timeStr
+        : (status === 'Đã xử lý'
+          ? (prevTtPrepared || (Number(order.update_time) > 0 ? toVnDateTime(order.update_time).timeStr : ''))
+          : ((status === 'Đang giao' || status === 'Đã giao' || status === 'Hoàn thành') ? prevTtPrepared : ''));
 
       // Group duplicate line_items by sku_id
       const itemMap = new Map();
@@ -406,6 +413,7 @@ async function syncDailyMetrics(days = 7, options = {}) {
         shop_id: 'tiktok_api',
         time: timeStr,
         paid_time: paidTimeStr,
+        prepared_time: preparedTimeStr,
         customer: buyer,
         sku_id: items[0]?.sku_id || '-',
         product: items[0]?.product || 'Sản phẩm TikTok Shop',
@@ -429,7 +437,6 @@ async function syncDailyMetrics(days = 7, options = {}) {
 
   // Kéo phí sàn & tiền quyết toán từ TikTok Finance API cho các đơn đã giao / hoàn thành / hoàn trả
   // Chỉ cập nhật khi fin.settled === true; đơn chưa quyết toán giữ nguyên 0 (hiển thị trống trên web)
-  const existingTtById = new Map((existingDb.orders || []).filter(x => x.shop_id === 'tiktok_api').map(x => [String(x.order_id), x]));
   const eligibleSettlementOrders = orders.filter(o => o.status === 'Hoàn thành' || o.status === 'Đã giao' || o.status === 'Hoàn trả' || o.status === 'Đã hủy');
   for (let i = 0; i < eligibleSettlementOrders.length; i += 5) {
     const chunk = eligibleSettlementOrders.slice(i, i + 5);

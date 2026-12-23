@@ -187,6 +187,7 @@ function mapShopeeStatus(raw) {
 
 async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
   const existingDb = await storage.readDb();
+  const existingShopeeById = new Map((existingDb.orders || []).filter(x => x.shop_id === shopSlot).map(x => [String(x.order_id), x]));
   const existingRecMap = new Map((existingDb.records || []).map(r => [`${r.shop_id}_${r.date}`, r]));
 
   const nowSec = Math.floor(Date.now() / 1000);
@@ -272,12 +273,18 @@ async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
       const paidTimeStr = status === 'Chưa thanh toán'
         ? ''
         : (Number(o.pay_time) > 0 ? toVnDateTime(o.pay_time).timeStr : timeStr);
+      const prevOrd = existingShopeeById.get(String(o.order_sn));
+      const prevPrepared = prevOrd?.prepared_time || '';
+      const preparedTimeStr = status === 'Đã xử lý'
+        ? (prevPrepared || (Number(o.update_time) > 0 ? toVnDateTime(o.update_time).timeStr : ''))
+        : ((status === 'Đang giao' || status === 'Đã giao' || status === 'Hoàn thành') ? prevPrepared : '');
 
       orders.push({
         order_id: o.order_sn,
         shop_id: shopSlot,
         time: timeStr,
         paid_time: paidTimeStr,
+        prepared_time: preparedTimeStr,
         customer: o.buyer_username || 'Khách Shopee',
         sku_id: items[0]?.sku_id || '-',
         product: items[0]?.product || 'Sản phẩm Shopee',
@@ -574,12 +581,16 @@ async function syncSingleOrderBySn(externalShopId, orderSn) {
   const paidTimeStr = status === 'Chưa thanh toán'
     ? ''
     : (Number(o.pay_time) > 0 ? toVnDateTime(o.pay_time).timeStr : timeStr);
+  const preparedTimeStr = status === 'Đã xử lý' && Number(o.update_time) > 0
+    ? toVnDateTime(o.update_time).timeStr
+    : '';
 
   const orderObj = {
     order_id: o.order_sn,
     shop_id: shopSlot,
     time: timeStr,
     paid_time: paidTimeStr,
+    prepared_time: preparedTimeStr,
     customer: o.buyer_username || 'Khách Shopee',
     sku_id: items[0]?.sku_id || '-',
     product: items[0]?.product || 'Sản phẩm Shopee',

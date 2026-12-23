@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS orders (
   shop_id TEXT NOT NULL REFERENCES shops(shop_id) ON DELETE CASCADE,
   time TEXT NOT NULL,
   paid_time TEXT DEFAULT '',
+  prepared_time TEXT DEFAULT '',
   order_date DATE,
   customer TEXT,
   source TEXT,

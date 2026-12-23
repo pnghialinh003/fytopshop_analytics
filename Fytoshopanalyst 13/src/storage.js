@@ -118,6 +118,7 @@ async function readDb() {
       shop_id: o.shop_id,
       time: o.time,
       paid_time: o.paid_time || '',
+      prepared_time: o.prepared_time || '',
       customer: o.customer || '',
       sku_id: first.sku_id || '',
       product: first.product || '',
@@ -290,6 +291,7 @@ async function syncFullState(payload) {
         shop_id: String(o.shop_id || 'shopee_manual'),
         time: String(o.time || ''),
         paid_time: String(o.paid_time || ''),
+        prepared_time: String(o.prepared_time || ''),
         order_date: /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : null,
         customer: String(o.customer || ''),
         source: String(o.source || ''),
@@ -304,25 +306,21 @@ async function syncFullState(payload) {
         updated_at: now
       };
     });
-    try {
-      await batchUpsert('orders', ordRows, 'order_id');
-    } catch (e) {
-      const msg = String(e.message || '');
-      if (msg.includes('paid_time') || msg.includes('seller_discount')) {
-        let fallbackRows = ordRows;
-        if (msg.includes('paid_time')) fallbackRows = fallbackRows.map(({ paid_time, ...rest }) => rest);
-        if (msg.includes('seller_discount')) fallbackRows = fallbackRows.map(({ seller_discount, ...rest }) => rest);
-        try {
-          await batchUpsert('orders', fallbackRows, 'order_id');
-        } catch (e2) {
-          if (String(e2.message || '').includes('seller_discount') || String(e2.message || '').includes('paid_time')) {
-            await batchUpsert('orders', ordRows.map(({ paid_time, seller_discount, ...rest }) => rest), 'order_id');
-          } else {
-            throw e2;
-          }
-        }
-      } else {
-        throw e;
+    const optionalCols = ['prepared_time', 'paid_time', 'seller_discount'];
+    let rowsToUpsert = ordRows;
+    for (let attempt = 0; attempt <= optionalCols.length; attempt++) {
+      try {
+        await batchUpsert('orders', rowsToUpsert, 'order_id');
+        break;
+      } catch (e) {
+        const msg = String(e.message || '');
+        const missing = optionalCols.filter(col => msg.includes(col) && rowsToUpsert.some(r => col in r));
+        if (missing.length === 0) throw e;
+        rowsToUpsert = rowsToUpsert.map(r => {
+          const copy = { ...r };
+          for (const col of missing) delete copy[col];
+          return copy;
+        });
       }
     }
 
