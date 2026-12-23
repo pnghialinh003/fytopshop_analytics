@@ -83,7 +83,7 @@ window.OmniApp = (function () {
     }
   ];
 
-  const openGroups = new Set(['marketing', 'orders']);
+  const openGroups = new Set();
 
   function findMenuItem(pageKey) {
     for (const sec of SIDEBAR_MENU) {
