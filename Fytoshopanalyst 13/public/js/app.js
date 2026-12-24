@@ -192,7 +192,8 @@ window.OmniApp = (function () {
         : `<span class="font-bold text-slate-900 truncate">${parent ? parent.label : 'Fyto Ecom'}</span>`;
     }
 
-    const hideTime = Store.state.activePage === 'customers' || Store.state.activePage === 'reports';
+    const isPrepView = Store.state.activePage === 'orders' && Store.state.subTabs.orders === 'prep';
+    const hideTime = Store.state.activePage === 'customers' || Store.state.activePage === 'reports' || isPrepView;
     if (tf) tf.classList.toggle('hidden', hideTime);
     if (bar) bar.classList.remove('lg:hidden');
   }

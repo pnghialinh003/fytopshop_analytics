@@ -9,6 +9,7 @@ const shopeeClient = require('./services/shopeeClient');
 const tiktokClient = require('./services/tiktokClient');
 const tiktokAdsClient = require('./services/tiktokAdsClient');
 const orderExporter = require('./services/orderExporter');
+const misaExporter = require('./services/misaExporter');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -374,6 +375,26 @@ app.post('/api/v1/export/orders', async (req, res) => {
   } catch (err) {
     console.error('[Export Orders]', err);
     return res.status(500).json({ ok: false, error: err.message || 'Lỗi xuất file Excel đơn hàng.' });
+  }
+});
+
+app.post('/api/v1/export/misa-packed-day', async (req, res) => {
+  try {
+    const date = String(req.body?.date || '').trim();
+    const shopId = String(req.body?.shopId || 'all').trim();
+    const db = await storage.readDb();
+    const result = await misaExporter.buildMisaPackedDayWorkbook(db.orders || [], date, shopId);
+    const encodedName = encodeURIComponent(result.filename);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Mau_Ban_hang_Misa_${date}.xlsx"; filename*=UTF-8''${encodedName}`);
+    res.setHeader('X-Export-Filename-Encoded', encodedName);
+    res.setHeader('X-Export-Orders', String(result.orderCount));
+    res.setHeader('X-Export-Rows', String(result.rowCount));
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Export-Filename-Encoded, X-Export-Orders, X-Export-Rows');
+    return res.send(Buffer.from(result.buffer));
+  } catch (err) {
+    console.error('[Export MISA Packed Day]', err);
+    return res.status(400).json({ ok: false, error: err.message || 'Không thể xuất file MISA.' });
   }
 });
 

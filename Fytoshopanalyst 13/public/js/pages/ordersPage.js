@@ -670,8 +670,9 @@ window.OmniPages.orders = {
                 <input type="date" id="prep-date-inp" value="${selectedDate}" max="${todayYmd}" class="px-1.5 py-1 text-xs font-semibold text-slate-800 focus:outline-none bg-transparent" />
                 <button type="button" id="prep-next-day" class="px-2 py-1.5 hover:bg-slate-100 text-slate-600 transition disabled:opacity-30" ${selectedDate >= todayYmd ? 'disabled' : ''} title="Ngày sau"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
               </div>
-              <button type="button" data-prep-qdate="${todayYmd}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${selectedDate === todayYmd ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">Hôm nay</button>
-              <button type="button" data-prep-qdate="${yestYmd}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${selectedDate === yestYmd ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">Hôm qua</button>
+              <button type="button" id="btn-prep-export-misa" ${packedDayList.length === 0 ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-semibold shadow-sm transition">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Xuất MISA
+              </button>
             ` : (lateCount > 0 ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> ${lateCount} đơn quá 12h</span>` : '')}
           </div>
           ${window.OmniApp.renderShopSelectHtml('auto')}
@@ -789,12 +790,45 @@ window.OmniPages.orders = {
         }
       });
     }
-    container.querySelectorAll('button[data-prep-qdate]').forEach((b) => {
-      b.addEventListener('click', () => {
-        Store.state.filters.prepDate = b.dataset.prepQdate;
-        window.OmniApp.renderCurrentPage();
+    const misaExpBtn = document.getElementById('btn-prep-export-misa');
+    if (misaExpBtn) {
+      misaExpBtn.addEventListener('click', async () => {
+        const origHtml = misaExpBtn.innerHTML;
+        misaExpBtn.disabled = true;
+        misaExpBtn.textContent = 'Đang xuất...';
+        try {
+          const resp = await fetch('/api/v1/export/misa-packed-day', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ date: selectedDate, shopId: sf })
+          });
+          if (!resp.ok) {
+            const j = await resp.json().catch(() => ({}));
+            throw new Error(j.error || `Lỗi xuất MISA (${resp.status})`);
+          }
+          const blob = await resp.blob();
+          const encName = resp.headers.get('X-Export-Filename-Encoded');
+          const dmyDash = selectedDate.split('-').reverse().join('-');
+          const fname = encName ? decodeURIComponent(encName) : `Mẫu Bán hàng Misa ${dmyDash}.xlsx`;
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fname;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          const ordCnt = resp.headers.get('X-Export-Orders') || packedDayList.length;
+          Store.showToast(`Đã xuất ${fname} (${ordCnt} đơn)!`);
+        } catch (err) {
+          Store.showToast(err.message || 'Không thể xuất file MISA.', 'error');
+        } finally {
+          misaExpBtn.disabled = false;
+          misaExpBtn.innerHTML = origHtml;
+          if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+        }
       });
-    });
+    }
 
     const prepTbody = document.getElementById('prep-orders-tbody');
     if (prepTbody) {
