@@ -502,16 +502,38 @@ window.OmniPages.orders = {
     const Store = window.OmniStore;
     const sf = Store.state.filters.shop || 'all';
     const rawMode = Store.state.filters.prepMode;
-    const mode = (rawMode === 'pending' || rawMode === 'processed') ? rawMode : 'processed';
+    const mode = (rawMode === 'pending' || rawMode === 'processed' || rawMode === 'packed_day') ? rawMode : 'processed';
     const nowMs = Date.now();
     const LATE_THRESHOLD_MS = 12 * 3600 * 1000;
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const toYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const todayYmd = toYmd(new Date());
+    const yestYmd = toYmd(new Date(Date.now() - 86400000));
+    const selectedDate = Store.state.filters.prepDate || todayYmd;
+    Store.state.filters.prepDate = selectedDate;
+    const fmtDmy = (ymd) => String(ymd || '').split('-').reverse().join('/');
+    const shiftYmd = (ymd, delta) => {
+      const d = new Date(`${ymd}T00:00:00`);
+      if (isNaN(d.getTime())) return todayYmd;
+      d.setDate(d.getDate() + delta);
+      return toYmd(d);
+    };
 
     const allShopOrders = (Store.state.data.orders || []).filter((o) => sf === 'all' || o.shop_id === sf);
     const pendingList = allShopOrders.filter((o) => o.status === 'Chờ xử lý' || o.status === 'Chờ lấy hàng');
     const processedList = allShopOrders.filter((o) => o.status === 'Đã xử lý');
+    const packedDayList = allShopOrders
+      .filter((o) => {
+        const pt = String(o.prepared_time || '').trim();
+        return pt.startsWith(selectedDate) && o.status !== 'Đã hủy' && o.status !== 'Hoàn trả';
+      })
+      .sort((a, b) => String(b.prepared_time || '').localeCompare(String(a.prepared_time || '')));
 
-    const prepOrders = (mode === 'processed' ? processedList : pendingList)
-      .slice().sort((a, b) => String(a.paid_time || a.time || '').localeCompare(String(b.paid_time || b.time || '')));
+    const prepOrders = mode === 'packed_day'
+      ? packedDayList
+      : (mode === 'processed' ? processedList : pendingList)
+          .slice().sort((a, b) => String(a.paid_time || a.time || '').localeCompare(String(b.paid_time || b.time || '')));
 
     const byShopOrders = { shopee_api: 0, shopee_manual: 0, tiktok_api: 0 };
     const masterById = new Map((Store.state.data.masterProducts || []).map((m) => [m.id, m]));
@@ -520,17 +542,21 @@ window.OmniPages.orders = {
 
     const prepOrderMeta = prepOrders.map((o) => {
       const isProcessed = o.status === 'Đã xử lý';
-      const prepTimeStr = isProcessed ? String(o.prepared_time || '').trim() : '';
+      const prepTimeStr = String(o.prepared_time || '').trim();
       const prepMs = prepTimeStr ? this.parseOrderTimeMs(prepTimeStr) : NaN;
       const elapsedMs = Number.isFinite(prepMs) ? Math.max(0, nowMs - prepMs) : NaN;
-      const isLate = isProcessed && Number.isFinite(elapsedMs) && elapsedMs > LATE_THRESHOLD_MS;
+      const isLate = mode === 'processed' && isProcessed && Number.isFinite(elapsedMs) && elapsedMs > LATE_THRESHOLD_MS;
       if (isLate) lateCount += 1;
       return { o, isProcessed, prepTimeStr, elapsedMs, isLate };
-    }).sort((a, b) => {
-      if (a.isLate !== b.isLate) return a.isLate ? -1 : 1;
-      if (a.isProcessed && b.isProcessed) return String(a.prepTimeStr || '9').localeCompare(String(b.prepTimeStr || '9'));
-      return 0;
     });
+
+    if (mode !== 'packed_day') {
+      prepOrderMeta.sort((a, b) => {
+        if (a.isLate !== b.isLate) return a.isLate ? -1 : 1;
+        if (a.isProcessed && b.isProcessed) return String(a.prepTimeStr || '9').localeCompare(String(b.prepTimeStr || '9'));
+        return 0;
+      });
+    }
 
     prepOrders.forEach((o) => {
       if (byShopOrders[o.shop_id] !== undefined) byShopOrders[o.shop_id] += 1;
@@ -566,15 +592,14 @@ window.OmniPages.orders = {
     });
 
     const masterRows = Array.from(masterPick.values()).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
-    const totalMasterUnits = masterRows.reduce((s, r) => s + r.total, 0);
+    const pickedUpCnt = mode === 'packed_day' ? prepOrders.filter(o => o.status !== 'Đã xử lý' && o.status !== 'Chờ xử lý' && o.status !== 'Chờ lấy hàng').length : 0;
+    const waitingShipCnt = mode === 'packed_day' ? prepOrders.filter(o => o.status === 'Đã xử lý').length : 0;
 
-    const modeLabel = mode === 'processed'
-      ? 'Đã xử lý (chờ shipper lấy)'
-      : 'Chưa xử lý (cần nhặt hàng)';
+    const colSpan = mode === 'packed_day' ? 5 : 4;
 
     const renderOrderRowsHtml = (items) => {
       if (items.length === 0) {
-        return `<tr><td colspan="4" class="py-8 text-center text-slate-400">Không có đơn hàng nào.</td></tr>`;
+        return `<tr><td colspan="${colSpan}" class="py-8 text-center text-slate-400">${mode === 'packed_day' ? `Không có đơn nào ghi nhận đóng hàng ngày ${fmtDmy(selectedDate)}.` : 'Không có đơn hàng nào.'}</td></tr>`;
       }
       return items.map(({ o, isProcessed, prepTimeStr, elapsedMs, isLate }) => {
         const meta = Store.SHOPS[o.shop_id] || Store.SHOPS.shopee_manual;
@@ -585,17 +610,23 @@ window.OmniPages.orders = {
         const orderElapsedText = Number.isFinite(orderElapsedMs) ? this.formatPrepElapsed(orderElapsedMs) : '';
         const isWarnSoon = !isLate && Number.isFinite(elapsedMs) && elapsedMs >= 6 * 3600 * 1000;
 
-        const timeCellHtml = isProcessed
-          ? (prepTimeStr
+        let timeCellHtml = '';
+        if (mode === 'packed_day') {
+          const hhmm = prepTimeStr.slice(11, 16) || '—';
+          timeCellHtml = `<span class="font-semibold text-slate-800">${this.escHtml(hhmm)}</span> <span class="text-[11px] text-slate-400">(${fmtDmy(selectedDate).slice(0, 5)})</span>`;
+        } else if (isProcessed) {
+          timeCellHtml = prepTimeStr
             ? `<div class="flex items-center gap-2">
                  <span class="font-semibold ${isLate ? 'text-rose-700' : isWarnSoon ? 'text-amber-700' : 'text-slate-800'}">${this.escHtml(prepTimeStr.slice(0, 16))}</span>
                  <span class="text-[11px] ${isLate ? 'px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold' : 'text-slate-400'}">${isLate ? `Quá ${this.escHtml(elapsedText)} · Trễ` : `Đã qua ${this.escHtml(elapsedText)}`}</span>
                </div>`
-            : `<span class="text-slate-400 text-[11px]">Chưa có mốc giờ</span>`)
-          : `<div class="flex items-center gap-2">
+            : `<span class="text-slate-400 text-[11px]">Chưa có mốc giờ</span>`;
+        } else {
+          timeCellHtml = `<div class="flex items-center gap-2">
                <span class="font-semibold text-slate-800">${this.escHtml(rawOrderTime || '—')}</span>
                ${orderElapsedText ? `<span class="text-[11px] text-slate-400">${this.escHtml(orderElapsedText)} trước</span>` : ''}
              </div>`;
+        }
 
         const rawLines = (Array.isArray(o.items) && o.items.length > 0)
           ? o.items
@@ -605,12 +636,20 @@ window.OmniPages.orders = {
         const itemsHtml = showLines.map((it) => `<span class="inline-block mr-3">${this.escHtml(it.product || '')}${it.variant ? ` <span class="text-slate-400">[${this.escHtml(it.variant)}]</span>` : ''} <strong class="text-slate-900">×${it.qty || 1}</strong></span>`).join('');
         const searchText = `${o.order_id || ''} ${showLines.map(it => `${it.product || ''} ${it.variant || ''}`).join(' ')}`.toLowerCase();
 
+        const statusLabel = o.status === 'Đã xử lý' ? 'Chờ shipper lấy' : o.status;
+        const statusCls = o.status === 'Đã xử lý'
+          ? 'bg-sky-50 text-sky-700'
+          : (o.status === 'Đang giao' || o.status === 'Đã giao' || o.status === 'Hoàn thành')
+            ? 'bg-emerald-50 text-emerald-700'
+            : (this.STATUS_BADGES[o.status] || 'bg-slate-100 text-slate-700');
+
         return `
           <tr class="hover:bg-slate-50/80 cursor-pointer ${isLate ? 'bg-rose-50/40' : ''}" data-prep-oid="${this.escHtml(o.order_id)}" data-prep-search="${this.escHtml(searchText)}">
             <td class="py-2 px-4 font-mono font-semibold text-brand-700 whitespace-nowrap">${this.escHtml(o.order_id)}</td>
             <td class="py-2 px-3 whitespace-nowrap">${timeCellHtml}</td>
             <td class="py-2 px-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeText}">${meta.name}</span></td>
-            <td class="py-2 px-4 text-slate-700">${itemsHtml}</td>
+            <td class="py-2 px-3 text-slate-700">${itemsHtml}</td>
+            ${mode === 'packed_day' ? `<td class="py-2 px-4 text-center whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusCls}">${this.escHtml(statusLabel)}</span></td>` : ''}
           </tr>
         `;
       }).join('');
@@ -623,10 +662,17 @@ window.OmniPages.orders = {
             <div class="inline-flex bg-slate-200/70 p-1 rounded-xl text-xs" id="prep-mode-tabs">
               <button type="button" data-pmode="processed" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'processed' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Đã xử lý (${processedList.length})</button>
               <button type="button" data-pmode="pending" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'pending' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Chưa xử lý (${pendingList.length})</button>
+              <button type="button" data-pmode="packed_day" class="px-3 py-1.5 rounded-lg font-semibold transition ${mode === 'packed_day' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Đã đóng trong ngày (${packedDayList.length})</button>
             </div>
-            ${lateCount > 0
-              ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> ${lateCount} đơn quá 12h</span>`
-              : ''}
+            ${mode === 'packed_day' ? `
+              <div class="inline-flex items-center bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden text-xs">
+                <button type="button" id="prep-prev-day" class="px-2 py-1.5 hover:bg-slate-100 text-slate-600 transition" title="Ngày trước"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>
+                <input type="date" id="prep-date-inp" value="${selectedDate}" max="${todayYmd}" class="px-1.5 py-1 text-xs font-semibold text-slate-800 focus:outline-none bg-transparent" />
+                <button type="button" id="prep-next-day" class="px-2 py-1.5 hover:bg-slate-100 text-slate-600 transition disabled:opacity-30" ${selectedDate >= todayYmd ? 'disabled' : ''} title="Ngày sau"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
+              </div>
+              <button type="button" data-prep-qdate="${todayYmd}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${selectedDate === todayYmd ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">Hôm nay</button>
+              <button type="button" data-prep-qdate="${yestYmd}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${selectedDate === yestYmd ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">Hôm qua</button>
+            ` : (lateCount > 0 ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> ${lateCount} đơn quá 12h</span>` : '')}
           </div>
           ${window.OmniApp.renderShopSelectHtml('auto')}
         </div>
@@ -635,10 +681,9 @@ window.OmniPages.orders = {
           <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <i data-lucide="package-check" class="w-4 h-4 text-brand-600"></i>
-              <h3 class="text-xs sm:text-sm font-bold text-slate-900">Phiếu Nhặt Hàng Theo Sản Phẩm Chính</h3>
+              <h3 class="text-xs sm:text-sm font-bold text-slate-900">${mode === 'packed_day' ? `Tổng Hợp Sản Phẩm Đã Đóng Ngày ${fmtDmy(selectedDate)}` : 'Phiếu Nhặt Hàng Theo Sản Phẩm Chính'}</h3>
               <span class="hidden sm:inline text-[11px] text-slate-400">· Đã nhân combo, bỏ hàng tặng</span>
             </div>
-            <span class="px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-xs font-bold tabular-nums">Tổng: ${totalMasterUnits.toLocaleString('vi-VN')} SP</span>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse tabular-nums">
@@ -649,12 +694,12 @@ window.OmniPages.orders = {
                   <th class="py-2 px-3 font-semibold text-right w-28">Shopee Thường</th>
                   <th class="py-2 px-3 font-semibold text-right w-28">Shopee Mall</th>
                   <th class="py-2 px-3 font-semibold text-right w-28">TikTok Shop</th>
-                  <th class="py-2 px-4 font-semibold text-right w-32">Tổng Cần Lấy</th>
+                  <th class="py-2 px-4 font-semibold text-right w-32">${mode === 'packed_day' ? 'Tổng Đã Đóng' : 'Tổng Cần Lấy'}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${masterRows.length === 0 ? `
-                  <tr><td colspan="6" class="py-8 text-center text-slate-400">Không có Sản phẩm chính nào cần chuẩn bị ở trạng thái này.</td></tr>
+                  <tr><td colspan="6" class="py-8 text-center text-slate-400">${mode === 'packed_day' ? `Không có Sản phẩm chính nào ghi nhận đóng hàng ngày ${fmtDmy(selectedDate)}.` : 'Không có Sản phẩm chính nào cần chuẩn bị ở trạng thái này.'}</td></tr>
                 ` : masterRows.map((r) => `
                   <tr class="hover:bg-slate-50/80">
                     <td class="py-2 px-4 font-mono text-[11px] font-semibold text-slate-600 whitespace-nowrap">${this.escHtml(r.code)}</td>
@@ -663,7 +708,7 @@ window.OmniPages.orders = {
                     <td class="py-2 px-3 text-right text-slate-600">${r.byShop.shopee_manual || '—'}</td>
                     <td class="py-2 px-3 text-right text-slate-600">${r.byShop.tiktok_api || '—'}</td>
                     <td class="py-2 px-4 text-right whitespace-nowrap">
-                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-700">${r.total.toLocaleString('vi-VN')} ${this.escHtml(r.unit)}</span>
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${mode === 'packed_day' ? 'bg-emerald-50 text-emerald-700' : 'bg-brand-50 text-brand-700'}">${r.total.toLocaleString('vi-VN')} ${this.escHtml(r.unit)}</span>
                     </td>
                   </tr>
                 `).join('')}
@@ -674,9 +719,12 @@ window.OmniPages.orders = {
 
         <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
           <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <i data-lucide="clipboard-list" class="w-4 h-4 text-slate-500"></i>
-              <h3 class="text-xs sm:text-sm font-bold text-slate-900">Danh Sách ${prepOrders.length} Đơn Hàng (${mode === 'processed' ? 'Đã xử lý' : 'Chưa xử lý'})</h3>
+              <h3 class="text-xs sm:text-sm font-bold text-slate-900">${mode === 'packed_day'
+                ? `Danh Sách ${prepOrders.length} Đơn Đã Đóng Ngày ${fmtDmy(selectedDate)}`
+                : `Danh Sách ${prepOrders.length} Đơn Hàng (${mode === 'processed' ? 'Đã xử lý' : 'Chưa xử lý'})`}</h3>
+              ${mode === 'packed_day' ? `<span class="text-[11px] text-slate-500">· <strong class="text-emerald-700">${pickedUpCnt} đã giao ship</strong> / <strong class="text-sky-700">${waitingShipCnt} chờ ship lấy</strong></span>` : ''}
             </div>
             <div class="relative w-full sm:w-64">
               <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
@@ -688,9 +736,10 @@ window.OmniPages.orders = {
               <thead>
                 <tr class="bg-slate-50 text-slate-500 text-[11px] uppercase border-b border-slate-200">
                   <th class="py-2 px-4 font-semibold">Mã Đơn</th>
-                  <th class="py-2 px-3 font-semibold">${mode === 'processed' ? 'Thời Gian Chuẩn Bị' : 'Thời Gian Đặt Đơn'}</th>
+                  <th class="py-2 px-3 font-semibold">${mode === 'packed_day' ? 'Giờ Đóng Hàng' : (mode === 'processed' ? 'Thời Gian Chuẩn Bị' : 'Thời Gian Đặt Đơn')}</th>
                   <th class="py-2 px-3 font-semibold">Gian Hàng</th>
-                  <th class="py-2 px-4 font-semibold">Sản Phẩm Trong Đơn</th>
+                  <th class="py-2 px-3 font-semibold">Sản Phẩm Trong Đơn</th>
+                  ${mode === 'packed_day' ? '<th class="py-2 px-4 font-semibold text-center">Tình Trạng Giao</th>' : ''}
                 </tr>
               </thead>
               <tbody id="prep-orders-tbody" class="divide-y divide-slate-100">
@@ -713,6 +762,39 @@ window.OmniPages.orders = {
         window.OmniApp.renderCurrentPage();
       });
     }
+
+    const prevDayBtn = document.getElementById('prep-prev-day');
+    if (prevDayBtn) {
+      prevDayBtn.addEventListener('click', () => {
+        Store.state.filters.prepDate = shiftYmd(selectedDate, -1);
+        window.OmniApp.renderCurrentPage();
+      });
+    }
+    const nextDayBtn = document.getElementById('prep-next-day');
+    if (nextDayBtn) {
+      nextDayBtn.addEventListener('click', () => {
+        const nxt = shiftYmd(selectedDate, 1);
+        if (nxt <= todayYmd) {
+          Store.state.filters.prepDate = nxt;
+          window.OmniApp.renderCurrentPage();
+        }
+      });
+    }
+    const dateInp = document.getElementById('prep-date-inp');
+    if (dateInp) {
+      dateInp.addEventListener('change', (e) => {
+        if (e.target.value) {
+          Store.state.filters.prepDate = e.target.value;
+          window.OmniApp.renderCurrentPage();
+        }
+      });
+    }
+    container.querySelectorAll('button[data-prep-qdate]').forEach((b) => {
+      b.addEventListener('click', () => {
+        Store.state.filters.prepDate = b.dataset.prepQdate;
+        window.OmniApp.renderCurrentPage();
+      });
+    });
 
     const prepTbody = document.getElementById('prep-orders-tbody');
     if (prepTbody) {

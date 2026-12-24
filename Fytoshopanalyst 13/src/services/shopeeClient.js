@@ -581,9 +581,15 @@ async function syncSingleOrderBySn(externalShopId, orderSn) {
   const paidTimeStr = status === 'Chưa thanh toán'
     ? ''
     : (Number(o.pay_time) > 0 ? toVnDateTime(o.pay_time).timeStr : timeStr);
-  const preparedTimeStr = status === 'Đã xử lý' && Number(o.update_time) > 0
-    ? toVnDateTime(o.update_time).timeStr
-    : '';
+  let prevPrepared = '';
+  try {
+    const dbCur = await storage.readDb();
+    const prevOrd = (dbCur.orders || []).find(x => String(x.order_id) === String(o.order_sn));
+    prevPrepared = prevOrd?.prepared_time || '';
+  } catch (_e) {}
+  const preparedTimeStr = status === 'Đã xử lý'
+    ? (prevPrepared || (Number(o.update_time) > 0 ? toVnDateTime(o.update_time).timeStr : ''))
+    : ((status === 'Đang giao' || status === 'Đã giao' || status === 'Hoàn thành') ? prevPrepared : '');
 
   const orderObj = {
     order_id: o.order_sn,
