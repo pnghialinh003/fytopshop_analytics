@@ -77,7 +77,7 @@ window.OmniPages.orders = {
     const { PAGE_SIZE } = window.OmniConfig;
     const sub = Store.state.subTabs.orders || 'ledger';
     const allOrders = Store.getFilteredOrders();
-    const sf = Store.state.filters.shop || 'all';
+    const sf = 'all';
     const pendingPrepCount = (Store.state.data.orders || []).filter((o) =>
       (sf === 'all' || o.shop_id === sf) && (o.status === 'Chờ xử lý' || o.status === 'Chờ lấy hàng')
     ).length;
@@ -675,7 +675,6 @@ window.OmniPages.orders = {
               </button>
             ` : (lateCount > 0 ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> ${lateCount} đơn quá 12h</span>` : '')}
           </div>
-          ${window.OmniApp.renderShopSelectHtml('auto')}
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
