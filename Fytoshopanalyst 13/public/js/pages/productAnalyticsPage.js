@@ -554,8 +554,9 @@ window.OmniPages.product_analytics = {
               type: 'bar',
               label: 'Tổng sản lượng quy đổi',
               data: monthlyData.map((m) => m.qty),
-              backgroundColor: '#4f46e5',
+              backgroundColor: 'rgba(79,70,229,0.78)',
               borderRadius: 6,
+              order: 2,
               yAxisID: 'yQty'
             },
             {
@@ -564,9 +565,13 @@ window.OmniPages.product_analytics = {
               data: monthlyData.map((m) => +(m.gmv / 1e6).toFixed(2)),
               borderColor: '#10b981',
               backgroundColor: 'rgba(16,185,129,0.12)',
+              pointBackgroundColor: '#ffffff',
+              pointBorderColor: '#10b981',
+              pointBorderWidth: 2,
               tension: 0.3,
-              pointRadius: 4,
-              borderWidth: 2,
+              pointRadius: 4.5,
+              borderWidth: 2.5,
+              order: 1,
               yAxisID: 'yGmv'
             }
           ]
@@ -630,8 +635,9 @@ window.OmniPages.product_analytics = {
               type: 'bar',
               label: 'Doanh số GMV (tr)',
               data: weeklyData.buckets.map((b) => +(b.gmv / 1e6).toFixed(2)),
-              backgroundColor: weeklyData.buckets.map((b) => (b.idx === peakIdx ? '#10b981' : '#60a5fa')),
+              backgroundColor: weeklyData.buckets.map((b) => (b.idx === peakIdx ? 'rgba(16,185,129,0.78)' : 'rgba(96,165,250,0.78)')),
               borderRadius: 6,
+              order: 2,
               yAxisID: 'yGmv'
             },
             {
@@ -640,9 +646,13 @@ window.OmniPages.product_analytics = {
               data: weeklyData.buckets.map((b) => b.orders),
               borderColor: '#f59e0b',
               backgroundColor: 'rgba(245,158,11,0.12)',
+              pointBackgroundColor: '#ffffff',
+              pointBorderColor: '#f59e0b',
+              pointBorderWidth: 2,
               tension: 0.3,
-              pointRadius: 4,
-              borderWidth: 2,
+              pointRadius: 4.5,
+              borderWidth: 2.5,
+              order: 1,
               yAxisID: 'yOrders'
             }
           ]
