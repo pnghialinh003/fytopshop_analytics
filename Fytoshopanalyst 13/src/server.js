@@ -10,13 +10,85 @@ const tiktokClient = require('./services/tiktokClient');
 const tiktokAdsClient = require('./services/tiktokAdsClient');
 const orderExporter = require('./services/orderExporter');
 const misaExporter = require('./services/misaExporter');
+const auth = require('./services/auth');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(cors({ origin: process.env.CORS_ORIGIN || '*' }));
 app.use(express.json({ limit: '15mb', verify: (req, _res, buf) => { req.rawBody = buf.toString('utf8'); } }));
+app.set('trust proxy', 1);
+
+// ==============================================================================
+// 0. ĐĂNG NHẬP & PHÂN QUYỀN (ADMIN TOÀN QUYỀN / VIEWER CHỈ XEM BÁO CÁO)
+// ==============================================================================
+app.get('/login', (req, res) => {
+  if (auth.getSessionUser(req)) return res.redirect('/');
+  return res.sendFile(path.join(__dirname, '..', 'public', 'login.html'));
+});
+
+app.get(['/', '/index.html'], (req, res) => {
+  if (!auth.getSessionUser(req)) return res.redirect('/login');
+  return res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+});
+
+app.post('/api/v1/auth/login', (req, res) => {
+  const { username, password, remember } = req.body || {};
+  const user = auth.authenticate(username, password);
+  if (!user) {
+    return res.status(401).json({ ok: false, error: 'Sai tên đăng nhập hoặc mật khẩu.' });
+  }
+  const token = auth.createSessionToken(user, remember !== false);
+  auth.setSessionCookie(res, req, token, remember !== false);
+  return res.json({ ok: true, user });
+});
+
+app.post('/api/v1/auth/logout', (req, res) => {
+  auth.clearSessionCookie(res, req);
+  return res.json({ ok: true });
+});
+
+app.get('/api/v1/auth/me', (req, res) => {
+  const user = auth.getSessionUser(req);
+  if (!user) return res.status(401).json({ authenticated: false });
+  return res.json({ authenticated: true, user });
+});
+
 app.use(express.static(path.join(__dirname, '..', 'public')));
+
+// Chặn truy cập API trái phép và khóa mọi thao tác ghi/nhập/xóa với tài khoản chỉ xem
+app.use((req, res, next) => {
+  const reqPath = req.path || '';
+  if (
+    reqPath === '/api/v1/health' ||
+    reqPath === '/api/v1/cron/sync' ||
+    reqPath.startsWith('/api/v1/auth/') ||
+    reqPath.startsWith('/webhooks/') ||
+    reqPath === '/auth/shopee/callback' ||
+    reqPath === '/auth/tiktok/callback' ||
+    reqPath === '/api/v1/oauth/tiktok-ads/callback'
+  ) {
+    return next();
+  }
+
+  const isAdminOnly =
+    reqPath === '/auth/shopee/login' ||
+    reqPath === '/auth/tiktok/login' ||
+    reqPath === '/api/v1/oauth/tiktok-ads/start' ||
+    reqPath === '/api/v1/state/sync' ||
+    reqPath.startsWith('/api/v1/sync/') ||
+    reqPath.startsWith('/api/v1/manual/') ||
+    reqPath.startsWith('/api/v1/orders') ||
+    reqPath.startsWith('/api/v1/skus/');
+
+  if (isAdminOnly) {
+    return auth.requireAdmin(req, res, next);
+  }
+  if (reqPath.startsWith('/api/v1/')) {
+    return auth.requireAuth(req, res, next);
+  }
+  return next();
+});
 
 // ==============================================================================
 // 1. OAUTH ROUTES (ỦY QUYỀN GIAN HÀNG SHOPEE 1 & TIKTOK SHOP)

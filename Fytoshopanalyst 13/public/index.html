@@ -50,12 +50,26 @@
     <!-- Main Navigation Tree (Rendered Dynamically by app.js) -->
     <nav class="flex-1 overflow-y-auto p-3 space-y-1 text-[13px]" id="sidebar-nav" aria-label="Sidebar Navigation"></nav>
 
-    <!-- Sidebar Footer: API Connection -->
-    <div class="p-3 border-t border-slate-200/80 bg-slate-50/70">
+    <!-- Sidebar Footer: API Connection + Account -->
+    <div class="p-3 border-t border-slate-200/80 bg-slate-50/70 space-y-2">
       <button type="button" id="btn-open-api-modal" class="w-full inline-flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-brand-300 hover:bg-brand-50/40 text-slate-700 text-xs font-semibold shadow-sm transition">
         <span class="inline-flex items-center gap-1.5"><i data-lucide="plug-zap" class="w-3.5 h-3.5 text-brand-600"></i> Kết Nối</span>
         <span id="sidebar-conn-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">API</span>
       </button>
+      <div id="sidebar-user-box" class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-slate-200/80 bg-white">
+        <div class="min-w-0 flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-[#faf4f9] border border-[#e5cbe1] text-[#6E3264] flex items-center justify-center shrink-0">
+            <i data-lucide="user" class="w-3.5 h-3.5"></i>
+          </div>
+          <div class="min-w-0">
+            <div id="sidebar-user-name" class="text-xs font-semibold text-slate-800 truncate leading-tight">Tài khoản</div>
+            <div id="sidebar-user-role" class="text-[10px] font-medium text-slate-400 truncate leading-tight">Đang tải...</div>
+          </div>
+        </div>
+        <button type="button" id="btn-logout" title="Đăng xuất" aria-label="Đăng xuất" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
     </div>
   </aside>
 

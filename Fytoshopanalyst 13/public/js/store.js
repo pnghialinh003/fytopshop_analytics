@@ -65,6 +65,7 @@ window.OmniStore = (function () {
 
   function scheduleCloudSync(data) {
     if (!canUseApi() || cloudMode === 'offline') return;
+    if (window.OmniAuth && window.OmniAuth.role !== 'admin') return;
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
       fetch('/api/v1/state/sync', {
@@ -92,6 +93,7 @@ window.OmniStore = (function () {
     if (!canUseApi()) { cloudMode = 'offline'; return; }
     try {
       const res = await fetch('/api/v1/dashboard');
+      if (res.status === 401) { window.location.href = '/login'; return; }
       if (!res.ok) { cloudMode = 'offline'; return; }
       const remote = await res.json();
       cloudMode = remote.storageMode || 'local_json';
@@ -143,6 +145,7 @@ window.OmniStore = (function () {
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
       try {
         const res = await fetch('/api/v1/dashboard');
+        if (res.status === 401) { window.location.href = '/login'; return; }
         if (!res.ok) return;
         const remote = await res.json();
         const fp = computeFingerprint(remote);

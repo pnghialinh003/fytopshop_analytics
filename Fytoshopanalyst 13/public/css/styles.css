@@ -188,3 +188,20 @@ html, body {
     border-radius: 1rem;
   }
 }
+
+/* Viewer Read-Only Mode */
+body.role-viewer #btn-open-api-modal,
+body.role-viewer #btn-new-master,
+body.role-viewer #btn-new-product,
+body.role-viewer #btn-add-mkt-menu,
+body.role-viewer #rep-save-tpl,
+body.role-viewer button[data-edit],
+body.role-viewer button[data-del],
+body.role-viewer button[data-medit],
+body.role-viewer button[data-mdel],
+body.role-viewer button[data-del-saved],
+body.role-viewer label:has(#btn-imp-stats-inline),
+body.role-viewer label:has(#btn-imp-prod-inline),
+body.role-viewer input[type="file"] {
+  display: none !important;
+}

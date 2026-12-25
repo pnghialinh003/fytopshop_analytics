@@ -375,6 +375,7 @@ window.OmniApp = (function () {
   }
 
   function openApiModal() {
+    if (window.OmniAuth && window.OmniAuth.role !== 'admin') return;
     const conn = Store.state.connected || {};
     const rows = [
       { id: 'shopee_api', name: 'Shopee Thường', dot: 'bg-orange-500', authUrl: '/auth/shopee/login?slot=shopee_api', ok: !!conn.shopee_api },
@@ -533,7 +534,47 @@ window.OmniApp = (function () {
     });
   }
 
-  function init() {
+  async function loadAuthSession() {
+    try {
+      const res = await fetch('/api/v1/auth/me');
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return false;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.authenticated && data.user) {
+          window.OmniAuth = {
+            username: data.user.username,
+            role: data.user.role,
+            name: data.user.name || data.user.username,
+            isAdmin: data.user.role === 'admin'
+          };
+          if (!window.OmniAuth.isAdmin) {
+            document.body.classList.add('role-viewer');
+          } else {
+            document.body.classList.remove('role-viewer');
+          }
+          const nameEl = document.getElementById('sidebar-user-name');
+          const roleEl = document.getElementById('sidebar-user-role');
+          if (nameEl) nameEl.textContent = window.OmniAuth.name;
+          if (roleEl) roleEl.textContent = window.OmniAuth.isAdmin ? 'Toàn quyền' : 'Chỉ xem báo cáo';
+        }
+      }
+    } catch (_e) {}
+    return true;
+  }
+
+  async function init() {
+    const authed = await loadAuthSession();
+    if (!authed) return;
+    const logoutBtn = document.getElementById('btn-logout');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', async () => {
+        try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_e) {}
+        window.location.href = '/login';
+      });
+    }
     const sidebarNav = document.getElementById('sidebar-nav');
     if (sidebarNav) {
       sidebarNav.addEventListener('click', (e) => {

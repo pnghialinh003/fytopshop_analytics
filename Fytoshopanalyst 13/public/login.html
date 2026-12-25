@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đăng nhập — Fyto Ecom</title>
+  <link rel="icon" type="image/png" href="./assets/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Montserrat', 'Inter', 'sans-serif']
+          },
+          colors: {
+            fyto: {
+              50: '#faf4f9',
+              100: '#f3e6f1',
+              200: '#e5cbe1',
+              500: '#8a417e',
+              600: '#6E3264',
+              700: '#592651',
+              800: '#471e40'
+            },
+            leaf: {
+              400: '#6cc85d',
+              500: '#49ba3d',
+              600: '#399e2e'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .fyto-backdrop {
+      background:
+        radial-gradient(circle at 12% 18%, rgba(21, 166, 223, 0.16), transparent 42%),
+        radial-gradient(circle at 86% 14%, rgba(110, 50, 100, 0.13), transparent 44%),
+        radial-gradient(circle at 78% 88%, rgba(73, 186, 61, 0.15), transparent 46%),
+        radial-gradient(circle at 18% 85%, rgba(250, 204, 21, 0.10), transparent 40%),
+        linear-gradient(135deg, #f3f9fc 0%, #faf6fa 52%, #f3faf4 100%);
+    }
+    .fyto-btn {
+      background: linear-gradient(135deg, #6E3264 0%, #863e7a 55%, #6a2d60 100%);
+      box-shadow: 0 10px 22px -8px rgba(110, 50, 100, 0.55);
+    }
+    .fyto-btn:hover {
+      background: linear-gradient(135deg, #5e2955 0%, #77356c 55%, #5b2552 100%);
+      box-shadow: 0 14px 26px -8px rgba(110, 50, 100, 0.65);
+    }
+    .fyto-card-shadow {
+      box-shadow:
+        0 24px 60px -18px rgba(110, 50, 100, 0.18),
+        0 8px 24px -10px rgba(15, 23, 42, 0.07);
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-5px); }
+      40%, 80% { transform: translateX(5px); }
+    }
+    .animate-shake {
+      animation: shake 0.32s ease-in-out;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="fyto-backdrop text-slate-900 min-h-screen antialiased selection:bg-fyto-100 selection:text-fyto-800">
+
+  <main class="min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-10">
+    <div id="login-card" class="w-full max-w-[880px] bg-white/95 backdrop-blur-sm rounded-[28px] border border-white/90 fyto-card-shadow overflow-hidden grid grid-cols-1 md:grid-cols-12 animate-fade-up">
+
+      <!-- Left Botanical Visual Panel -->
+      <div class="relative md:col-span-5 min-h-[210px] md:min-h-[520px] overflow-hidden bg-sky-50 flex flex-col justify-between p-5 sm:p-6">
+        <img
+          src="./assets/login-hero.jpg"
+          alt="Fyto+ Botanical"
+          class="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"
+        />
+        <div class="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white/75 via-white/30 to-transparent pointer-events-none"></div>
+
+        <div class="relative z-10 inline-flex items-center gap-2.5 self-start bg-white/90 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-white shadow-sm">
+          <img src="./assets/logo.png" alt="Fyto+" class="h-7 w-auto object-contain" />
+          <div class="h-5 w-px bg-fyto-200"></div>
+          <span class="font-display text-xs font-bold tracking-wide text-fyto-600 uppercase">Ecom</span>
+        </div>
+      </div>
+
+      <!-- Right Login Form Panel -->
+      <div class="md:col-span-7 flex flex-col justify-center p-6 sm:p-10 lg:p-12 bg-white relative">
+        <div class="w-12 h-1 rounded-full bg-gradient-to-r from-fyto-600 via-fyto-500 to-leaf-500 mb-5"></div>
+
+        <div class="space-y-6">
+          <h1 class="font-display text-2xl font-bold text-fyto-800 tracking-tight">Đăng nhập</h1>
+
+          <div id="login-error" class="hidden items-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 text-rose-500"></i>
+            <span id="login-error-text">Sai tên đăng nhập hoặc mật khẩu.</span>
+          </div>
+
+          <form id="login-form" class="space-y-4" novalidate>
+            <div class="space-y-1.5">
+              <label for="inp-username" class="block text-xs font-semibold text-slate-700">Tên đăng nhập</label>
+              <div class="relative group">
+                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 group-focus-within:text-fyto-600 transition pointer-events-none">
+                  <i data-lucide="user" class="w-4 h-4"></i>
+                </span>
+                <input
+                  id="inp-username"
+                  type="text"
+                  autocomplete="username"
+                  placeholder="Nhập tên đăng nhập"
+                  class="w-full pl-10 pr-3.5 py-3 text-sm rounded-xl border border-slate-200 bg-fyto-50/40 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-fyto-600/20 focus:border-fyto-600 transition"
+                />
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label for="inp-password" class="block text-xs font-semibold text-slate-700">Mật khẩu</label>
+                <span id="caps-warning" class="hidden text-[11px] font-medium text-amber-600 inline-flex items-center gap-1">
+                  <i data-lucide="arrow-big-up" class="w-3 h-3"></i> Caps Lock
+                </span>
+              </div>
+              <div class="relative group">
+                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 group-focus-within:text-fyto-600 transition pointer-events-none">
+                  <i data-lucide="lock" class="w-4 h-4"></i>
+                </span>
+                <input
+                  id="inp-password"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Nhập mật khẩu"
+                  class="w-full pl-10 pr-10 py-3 text-sm rounded-xl border border-slate-200 bg-fyto-50/40 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-fyto-600/20 focus:border-fyto-600 transition"
+                />
+                <button
+                  type="button"
+                  id="btn-toggle-pw"
+                  aria-label="Hiện hoặc ẩn mật khẩu"
+                  class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-fyto-600 transition"
+                >
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-0.5">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  id="inp-remember"
+                  type="checkbox"
+                  checked
+                  class="w-4 h-4 rounded border-slate-300 accent-[#6E3264] focus:ring-fyto-600"
+                />
+                <span class="text-xs font-medium text-slate-600">Ghi nhớ đăng nhập</span>
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              id="btn-submit-login"
+              class="fyto-btn w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-white text-sm font-semibold active:scale-[0.99] transition disabled:opacity-60"
+            >
+              <span id="btn-submit-label">Đăng nhập</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </form>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const loginCard = document.getElementById('login-card');
+      const form = document.getElementById('login-form');
+      const inpUser = document.getElementById('inp-username');
+      const inpPass = document.getElementById('inp-password');
+      const inpRemember = document.getElementById('inp-remember');
+      const errBox = document.getElementById('login-error');
+      const errText = document.getElementById('login-error-text');
+      const btnTogglePw = document.getElementById('btn-toggle-pw');
+      const capsWarning = document.getElementById('caps-warning');
+      const btnSubmit = document.getElementById('btn-submit-login');
+      const btnSubmitLabel = document.getElementById('btn-submit-label');
+
+      let showPassword = false;
+
+      function refreshIcons() {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      function showError(msg) {
+        errText.textContent = msg;
+        errBox.classList.remove('hidden');
+        errBox.classList.add('flex');
+        loginCard.classList.remove('animate-shake');
+        void loginCard.offsetWidth;
+        loginCard.classList.add('animate-shake');
+      }
+
+      function clearError() {
+        errBox.classList.add('hidden');
+        errBox.classList.remove('flex');
+      }
+
+      btnTogglePw.addEventListener('click', () => {
+        showPassword = !showPassword;
+        inpPass.type = showPassword ? 'text' : 'password';
+        btnTogglePw.innerHTML = showPassword
+          ? '<i data-lucide="eye-off" class="w-4 h-4"></i>'
+          : '<i data-lucide="eye" class="w-4 h-4"></i>';
+        refreshIcons();
+      });
+
+      inpPass.addEventListener('keyup', (e) => {
+        if (typeof e.getModifierState === 'function' && e.getModifierState('CapsLock')) {
+          capsWarning.classList.remove('hidden');
+          capsWarning.classList.add('inline-flex');
+        } else {
+          capsWarning.classList.add('hidden');
+          capsWarning.classList.remove('inline-flex');
+        }
+      });
+
+      inpUser.addEventListener('input', clearError);
+      inpPass.addEventListener('input', clearError);
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearError();
+        const username = inpUser.value.trim();
+        const password = inpPass.value;
+
+        if (!username || !password) {
+          showError('Vui lòng nhập tên đăng nhập và mật khẩu.');
+          return;
+        }
+
+        btnSubmit.disabled = true;
+        btnSubmitLabel.textContent = 'Đang đăng nhập...';
+
+        try {
+          const resp = await fetch('/api/v1/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password, remember: inpRemember.checked })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            throw new Error(data.error || 'Sai tên đăng nhập hoặc mật khẩu.');
+          }
+          window.location.href = '/';
+        } catch (err) {
+          btnSubmit.disabled = false;
+          btnSubmitLabel.textContent = 'Đăng nhập';
+          showError(err.message || 'Không thể đăng nhập.');
+        }
+      });
+
+      refreshIcons();
+      inpUser.focus();
+    })();
+  </script>
+</body>
+</html>
