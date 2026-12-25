@@ -12,7 +12,7 @@ function getUsers() {
       name: 'Quản trị viên'
     },
     {
-      username: String(process.env.AUTH_VIEWER_USER || 'baocao').trim(),
+      username: String(process.env.AUTH_VIEWER_USER || 'admin1').trim(),
       password: String(process.env.AUTH_VIEWER_PASS || 'FytoView@2026'),
       role: 'viewer',
       name: 'Xem báo cáo'
