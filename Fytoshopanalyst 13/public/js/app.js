@@ -592,12 +592,12 @@ window.OmniApp = (function () {
             ${loadErr ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">${esc(loadErr)}</div>` : ''}
             <div class="space-y-2">${rowsHtml || '<div class="text-xs text-slate-400 text-center py-4">Chưa có tài khoản nào.</div>'}</div>
 
-            <form id="form-add-user" class="pt-4 border-t border-slate-100 space-y-3">
+            <form id="form-add-user" autocomplete="off" class="pt-4 border-t border-slate-100 space-y-3">
               <div class="text-xs font-bold text-slate-800">Thêm tài khoản mới</div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input id="new-u-username" type="text" placeholder="Tên đăng nhập (vd: ketoan)" required class="px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#6E3264]/25 focus:border-[#6E3264]" />
+                <input id="new-u-username" type="text" autocomplete="off" placeholder="Tên đăng nhập (vd: ketoan)" required class="px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#6E3264]/25 focus:border-[#6E3264]" />
                 <input id="new-u-name" type="text" placeholder="Tên hiển thị (vd: Kế toán)" class="px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#6E3264]/25 focus:border-[#6E3264]" />
-                <input id="new-u-password" type="password" placeholder="Mật khẩu (tối thiểu 6 ký tự)" required class="px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#6E3264]/25 focus:border-[#6E3264]" />
+                <input id="new-u-password" type="password" autocomplete="new-password" placeholder="Mật khẩu (tối thiểu 6 ký tự)" required class="px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#6E3264]/25 focus:border-[#6E3264]" />
                 <select id="new-u-role" class="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#6E3264]/25 focus:border-[#6E3264]">
                   <option value="viewer">Xem báo cáo (Chỉ xem)</option>
                   <option value="admin">Quản trị viên (Toàn quyền)</option>

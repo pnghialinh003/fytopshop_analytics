@@ -539,12 +539,10 @@ async function deleteOrderById(orderId) {
 }
 
 
-const USERS_TOKEN_KEY = '__app_users__';
-
 function isMissingTableError(err) {
   const msg = String((err && err.message) || err || '').toLowerCase();
   const code = String((err && err.code) || '');
-  return code === '42P01' || code === 'PGRST205' || msg.includes('app_users') && (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('could not find'));
+  return code === '42P01' || code === 'PGRST205' || (msg.includes('app_users') && (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('could not find')));
 }
 
 async function getUsers() {
@@ -552,24 +550,16 @@ async function getUsers() {
     const db = readLocalDb();
     return Array.isArray(db.users) ? db.users : [];
   }
-  // Ưu tiên bảng app_users nếu đã tạo trên Supabase
-  const primary = await supabase.from('app_users').select('*').order('created_at', { ascending: true });
-  if (!primary.error) {
-    return Array.isArray(primary.data) ? primary.data : [];
+  const { data, error } = await supabase.from('app_users').select('*').order('created_at', { ascending: true });
+  if (!error) {
+    return Array.isArray(data) ? data : [];
   }
-  if (!isMissingTableError(primary.error)) {
-    throw new Error(`Supabase getUsers: ${primary.error.message}`);
+  if (isMissingTableError(error)) {
+    const e = new Error('Chưa tạo bảng app_users trên Supabase. Hãy chạy lệnh SQL tạo bảng app_users trong Supabase SQL Editor.');
+    e.code = 'MISSING_APP_USERS_TABLE';
+    throw e;
   }
-  // Tự động lưu trong bảng shop_tokens (đã có sẵn trên Supabase) nếu chưa chạy SQL tạo app_users
-  const fallback = await supabase.from('shop_tokens').select('access_token').eq('shop_id', USERS_TOKEN_KEY).maybeSingle();
-  if (fallback.error) throw new Error(`Supabase getUsers fallback: ${fallback.error.message}`);
-  if (!fallback.data || !fallback.data.access_token) return [];
-  try {
-    const parsed = JSON.parse(fallback.data.access_token);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_e) {
-    return [];
-  }
+  throw new Error(`Supabase getUsers: ${error.message}`);
 }
 
 async function saveUsers(users) {
@@ -580,42 +570,34 @@ async function saveUsers(users) {
     writeLocalDb(db);
     return list;
   }
-  // Thử lưu vào bảng app_users trước
-  const probe = await supabase.from('app_users').select('username').limit(1);
-  if (!probe.error) {
-    const existing = await supabase.from('app_users').select('username');
-    const keepSet = new Set(list.map((u) => String(u.username || '').toLowerCase()));
-    const toDelete = (existing.data || []).map((r) => r.username).filter((u) => !keepSet.has(String(u || '').toLowerCase()));
-    if (toDelete.length > 0) {
-      const delRes = await supabase.from('app_users').delete().in('username', toDelete);
-      if (delRes.error) throw new Error(`Supabase saveUsers delete: ${delRes.error.message}`);
+  const existing = await supabase.from('app_users').select('username');
+  if (existing.error) {
+    if (isMissingTableError(existing.error)) {
+      const e = new Error('Chưa tạo bảng app_users trên Supabase. Hãy chạy lệnh SQL tạo bảng app_users trong Supabase SQL Editor.');
+      e.code = 'MISSING_APP_USERS_TABLE';
+      throw e;
     }
-    if (list.length > 0) {
-      const rows = list.map((u) => ({
-        username: String(u.username || '').trim().toLowerCase(),
-        name: String(u.name || ''),
-        role: u.role === 'admin' ? 'admin' : 'viewer',
-        active: u.active !== false,
-        password_hash: String(u.password_hash || ''),
-        created_at: u.created_at || new Date().toISOString(),
-        updated_at: u.updated_at || new Date().toISOString()
-      }));
-      const upRes = await supabase.from('app_users').upsert(rows, { onConflict: 'username' });
-      if (upRes.error) throw new Error(`Supabase saveUsers upsert: ${upRes.error.message}`);
-    }
-    return list;
+    throw new Error(`Supabase saveUsers: ${existing.error.message}`);
   }
-  if (!isMissingTableError(probe.error)) {
-    throw new Error(`Supabase saveUsers: ${probe.error.message}`);
+  const keepSet = new Set(list.map((u) => String(u.username || '').toLowerCase()));
+  const toDelete = (existing.data || []).map((r) => r.username).filter((u) => !keepSet.has(String(u || '').toLowerCase()));
+  if (toDelete.length > 0) {
+    const delRes = await supabase.from('app_users').delete().in('username', toDelete);
+    if (delRes.error) throw new Error(`Supabase saveUsers delete: ${delRes.error.message}`);
   }
-  // Fallback vào shop_tokens (__app_users__) trên Supabase
-  const row = {
-    shop_id: USERS_TOKEN_KEY,
-    access_token: JSON.stringify(list),
-    updated_at: new Date().toISOString()
-  };
-  const { error } = await supabase.from('shop_tokens').upsert(row, { onConflict: 'shop_id' });
-  if (error) throw new Error(`Supabase saveUsers fallback: ${error.message}`);
+  if (list.length > 0) {
+    const rows = list.map((u) => ({
+      username: String(u.username || '').trim().toLowerCase(),
+      name: String(u.name || ''),
+      role: u.role === 'admin' ? 'admin' : 'viewer',
+      active: u.active !== false,
+      password_hash: String(u.password_hash || ''),
+      created_at: u.created_at || new Date().toISOString(),
+      updated_at: u.updated_at || new Date().toISOString()
+    }));
+    const upRes = await supabase.from('app_users').upsert(rows, { onConflict: 'username' });
+    if (upRes.error) throw new Error(`Supabase saveUsers upsert: ${upRes.error.message}`);
+  }
   return list;
 }
 

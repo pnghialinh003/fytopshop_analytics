@@ -61,14 +61,29 @@ function invalidateCache() {
   _usersCacheAt = 0;
 }
 
-async function loadUsers(forceFresh = false) {
+async function loadUsers(forceFresh = false, allowMemoryFallback = false) {
   if (!forceFresh && _usersCache && Date.now() - _usersCacheAt < CACHE_TTL_MS) {
     return _usersCache;
   }
-  let users = await storage.getUsers();
+  let users;
+  try {
+    users = await storage.getUsers();
+  } catch (err) {
+    if (allowMemoryFallback && err && err.code === 'MISSING_APP_USERS_TABLE') {
+      return buildDefaultSeedUsers();
+    }
+    throw err;
+  }
   if (!Array.isArray(users) || users.length === 0) {
     users = buildDefaultSeedUsers();
-    await storage.saveUsers(users);
+    try {
+      await storage.saveUsers(users);
+    } catch (err) {
+      if (allowMemoryFallback && err && err.code === 'MISSING_APP_USERS_TABLE') {
+        return users;
+      }
+      throw err;
+    }
   }
   _usersCache = users;
   _usersCacheAt = Date.now();
@@ -91,7 +106,7 @@ async function authenticate(username, password) {
   const p = String(password || '');
   if (!u || !p) return null;
 
-  const users = await loadUsers();
+  const users = await loadUsers(false, true);
   const found = users.find((acc) => String(acc.username || '').toLowerCase() === u);
   if (!found || found.active === false) return null;
   if (!verifyPassword(p, found.password_hash)) return null;
