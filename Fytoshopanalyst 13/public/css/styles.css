@@ -191,6 +191,7 @@ html, body {
 
 /* Viewer Read-Only Mode */
 body.role-viewer #btn-open-api-modal,
+body.role-viewer #btn-open-users-modal,
 body.role-viewer #btn-new-master,
 body.role-viewer #btn-new-product,
 body.role-viewer #btn-add-mkt-menu,

@@ -169,6 +169,7 @@ async function readDb() {
   const tokens = { shopee_api: null, shopee_manual: null, tiktok_api: null, tiktok_ads: null };
   const lastSync = { shopee_api: 'Chưa kết nối', shopee_manual: 'Chưa kết nối', tiktok_api: 'Chưa kết nối', tiktok_ads: 'Chưa kết nối' };
   for (const row of tokData || []) {
+    if (String(row.shop_id || '').startsWith('__')) continue;
     tokens[row.shop_id] = {
       shop_id: row.external_shop_id ? Number(row.external_shop_id) : undefined,
       access_token: row.access_token,
@@ -537,12 +538,95 @@ async function deleteOrderById(orderId) {
   if (error) throw new Error(`Supabase delete orders: ${error.message}`);
 }
 
+
+const USERS_TOKEN_KEY = '__app_users__';
+
+function isMissingTableError(err) {
+  const msg = String((err && err.message) || err || '').toLowerCase();
+  const code = String((err && err.code) || '');
+  return code === '42P01' || code === 'PGRST205' || msg.includes('app_users') && (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('could not find'));
+}
+
+async function getUsers() {
+  if (!useSupabase) {
+    const db = readLocalDb();
+    return Array.isArray(db.users) ? db.users : [];
+  }
+  // Ưu tiên bảng app_users nếu đã tạo trên Supabase
+  const primary = await supabase.from('app_users').select('*').order('created_at', { ascending: true });
+  if (!primary.error) {
+    return Array.isArray(primary.data) ? primary.data : [];
+  }
+  if (!isMissingTableError(primary.error)) {
+    throw new Error(`Supabase getUsers: ${primary.error.message}`);
+  }
+  // Tự động lưu trong bảng shop_tokens (đã có sẵn trên Supabase) nếu chưa chạy SQL tạo app_users
+  const fallback = await supabase.from('shop_tokens').select('access_token').eq('shop_id', USERS_TOKEN_KEY).maybeSingle();
+  if (fallback.error) throw new Error(`Supabase getUsers fallback: ${fallback.error.message}`);
+  if (!fallback.data || !fallback.data.access_token) return [];
+  try {
+    const parsed = JSON.parse(fallback.data.access_token);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_e) {
+    return [];
+  }
+}
+
+async function saveUsers(users) {
+  const list = Array.isArray(users) ? users : [];
+  if (!useSupabase) {
+    const db = readLocalDb();
+    db.users = list;
+    writeLocalDb(db);
+    return list;
+  }
+  // Thử lưu vào bảng app_users trước
+  const probe = await supabase.from('app_users').select('username').limit(1);
+  if (!probe.error) {
+    const existing = await supabase.from('app_users').select('username');
+    const keepSet = new Set(list.map((u) => String(u.username || '').toLowerCase()));
+    const toDelete = (existing.data || []).map((r) => r.username).filter((u) => !keepSet.has(String(u || '').toLowerCase()));
+    if (toDelete.length > 0) {
+      const delRes = await supabase.from('app_users').delete().in('username', toDelete);
+      if (delRes.error) throw new Error(`Supabase saveUsers delete: ${delRes.error.message}`);
+    }
+    if (list.length > 0) {
+      const rows = list.map((u) => ({
+        username: String(u.username || '').trim().toLowerCase(),
+        name: String(u.name || ''),
+        role: u.role === 'admin' ? 'admin' : 'viewer',
+        active: u.active !== false,
+        password_hash: String(u.password_hash || ''),
+        created_at: u.created_at || new Date().toISOString(),
+        updated_at: u.updated_at || new Date().toISOString()
+      }));
+      const upRes = await supabase.from('app_users').upsert(rows, { onConflict: 'username' });
+      if (upRes.error) throw new Error(`Supabase saveUsers upsert: ${upRes.error.message}`);
+    }
+    return list;
+  }
+  if (!isMissingTableError(probe.error)) {
+    throw new Error(`Supabase saveUsers: ${probe.error.message}`);
+  }
+  // Fallback vào shop_tokens (__app_users__) trên Supabase
+  const row = {
+    shop_id: USERS_TOKEN_KEY,
+    access_token: JSON.stringify(list),
+    updated_at: new Date().toISOString()
+  };
+  const { error } = await supabase.from('shop_tokens').upsert(row, { onConflict: 'shop_id' });
+  if (error) throw new Error(`Supabase saveUsers fallback: ${error.message}`);
+  return list;
+}
+
 module.exports = {
   isUsingSupabase,
   readDb,
   syncFullState,
   saveToken,
   getToken,
+  getUsers,
+  saveUsers,
   upsertDailyRecords,
   upsertOrders,
   deleteRecordById,

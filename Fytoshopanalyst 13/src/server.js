@@ -32,15 +32,19 @@ app.get(['/', '/index.html'], (req, res) => {
   return res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
 });
 
-app.post('/api/v1/auth/login', (req, res) => {
-  const { username, password, remember } = req.body || {};
-  const user = auth.authenticate(username, password);
-  if (!user) {
-    return res.status(401).json({ ok: false, error: 'Sai tên đăng nhập hoặc mật khẩu.' });
+app.post('/api/v1/auth/login', async (req, res) => {
+  try {
+    const { username, password, remember } = req.body || {};
+    const user = await auth.authenticate(username, password);
+    if (!user) {
+      return res.status(401).json({ ok: false, error: 'Sai tên đăng nhập hoặc mật khẩu.' });
+    }
+    const token = auth.createSessionToken(user, remember !== false);
+    auth.setSessionCookie(res, req, token, remember !== false);
+    return res.json({ ok: true, user });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || 'Lỗi xác thực.' });
   }
-  const token = auth.createSessionToken(user, remember !== false);
-  auth.setSessionCookie(res, req, token, remember !== false);
-  return res.json({ ok: true, user });
 });
 
 app.post('/api/v1/auth/logout', (req, res) => {
@@ -79,7 +83,8 @@ app.use((req, res, next) => {
     reqPath.startsWith('/api/v1/sync/') ||
     reqPath.startsWith('/api/v1/manual/') ||
     reqPath.startsWith('/api/v1/orders') ||
-    reqPath.startsWith('/api/v1/skus/');
+    reqPath.startsWith('/api/v1/skus/') ||
+    reqPath.startsWith('/api/v1/users');
 
   if (isAdminOnly) {
     return auth.requireAdmin(req, res, next);
@@ -155,6 +160,43 @@ app.get('/api/v1/oauth/tiktok-ads/callback', async (req, res) => {
 // ==============================================================================
 // 2. REST API CHO GIAO DIỆN WEB OMNISHOP (SUPABASE-BACKED)
 // ==============================================================================
+
+// Quản lý tài khoản đăng nhập (Admin-only, lưu vào Supabase)
+app.get('/api/v1/users', async (_req, res) => {
+  try {
+    const users = await auth.listUsers();
+    res.json({ users, storageMode: storage.isUsingSupabase() ? 'supabase' : 'local_json' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/users', async (req, res) => {
+  try {
+    const created = await auth.createUser(req.body || {});
+    res.status(201).json({ ok: true, user: created });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.patch('/api/v1/users/:username', async (req, res) => {
+  try {
+    const updated = await auth.updateUser(req.params.username, req.body || {}, req.user?.username || '');
+    res.json({ ok: true, user: updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/v1/users/:username', async (req, res) => {
+  try {
+    const result = await auth.deleteUser(req.params.username, req.user?.username || '');
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
 
 app.get('/api/v1/health', (_req, res) => {
   res.json({ ok: true, storageMode: storage.isUsingSupabase() ? 'supabase' : 'local_json', lastWebhook: lastWebhookInfo });

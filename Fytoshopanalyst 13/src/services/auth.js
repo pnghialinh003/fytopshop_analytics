@@ -1,23 +1,17 @@
 const crypto = require('crypto');
+const storage = require('../storage');
 
 const COOKIE_NAME = 'fyto_session';
 const SESSION_SECRET = process.env.AUTH_SESSION_SECRET || 'fyto_ecom_hmac_v1_9c8f4e2a7b1d6c0f3a5e8b2d4c7f1a9e';
+const CACHE_TTL_MS = 30 * 1000;
 
-function getUsers() {
-  return [
-    {
-      username: String(process.env.AUTH_ADMIN_USER || 'admin').trim(),
-      password: String(process.env.AUTH_ADMIN_PASS || 'Fyto@2026!'),
-      role: 'admin',
-      name: 'Quản trị viên'
-    },
-    {
-      username: String(process.env.AUTH_VIEWER_USER || 'admin1').trim(),
-      password: String(process.env.AUTH_VIEWER_PASS || 'FytoView@2026'),
-      role: 'viewer',
-      name: 'Xem báo cáo'
-    }
-  ];
+let _usersCache = null;
+let _usersCacheAt = 0;
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
 }
 
 function safeEqual(a, b) {
@@ -27,17 +21,187 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function authenticate(username, password) {
+function verifyPassword(password, storedHash) {
+  const raw = String(storedHash || '');
+  if (!raw.startsWith('scrypt$')) return false;
+  const parts = raw.split('$');
+  if (parts.length !== 3) return false;
+  const [, salt, hex] = parts;
+  if (!salt || !hex) return false;
+  const derived = crypto.scryptSync(String(password || ''), salt, 64).toString('hex');
+  return safeEqual(derived, hex);
+}
+
+function buildDefaultSeedUsers() {
+  const now = new Date().toISOString();
+  return [
+    {
+      username: String(process.env.AUTH_ADMIN_USER || 'admin').trim().toLowerCase(),
+      name: 'Quản trị viên',
+      role: 'admin',
+      active: true,
+      password_hash: hashPassword(String(process.env.AUTH_ADMIN_PASS || 'Fyto@2026!')),
+      created_at: now,
+      updated_at: now
+    },
+    {
+      username: String(process.env.AUTH_VIEWER_USER || 'admin1').trim().toLowerCase(),
+      name: 'Xem báo cáo',
+      role: 'viewer',
+      active: true,
+      password_hash: hashPassword(String(process.env.AUTH_VIEWER_PASS || 'FytoView@2026')),
+      created_at: now,
+      updated_at: now
+    }
+  ];
+}
+
+function invalidateCache() {
+  _usersCache = null;
+  _usersCacheAt = 0;
+}
+
+async function loadUsers(forceFresh = false) {
+  if (!forceFresh && _usersCache && Date.now() - _usersCacheAt < CACHE_TTL_MS) {
+    return _usersCache;
+  }
+  let users = await storage.getUsers();
+  if (!Array.isArray(users) || users.length === 0) {
+    users = buildDefaultSeedUsers();
+    await storage.saveUsers(users);
+  }
+  _usersCache = users;
+  _usersCacheAt = Date.now();
+  return users;
+}
+
+function sanitizeUser(u) {
+  return {
+    username: u.username,
+    name: u.name || u.username,
+    role: u.role === 'admin' ? 'admin' : 'viewer',
+    active: u.active !== false,
+    created_at: u.created_at || '',
+    updated_at: u.updated_at || ''
+  };
+}
+
+async function authenticate(username, password) {
   const u = String(username || '').trim().toLowerCase();
   const p = String(password || '');
   if (!u || !p) return null;
 
-  for (const acc of getUsers()) {
-    if (acc.username.toLowerCase() === u && safeEqual(acc.password, p)) {
-      return { username: acc.username, role: acc.role, name: acc.name };
-    }
+  const users = await loadUsers();
+  const found = users.find((acc) => String(acc.username || '').toLowerCase() === u);
+  if (!found || found.active === false) return null;
+  if (!verifyPassword(p, found.password_hash)) return null;
+
+  return {
+    username: found.username,
+    role: found.role === 'admin' ? 'admin' : 'viewer',
+    name: found.name || found.username
+  };
+}
+
+async function listUsers() {
+  const users = await loadUsers(true);
+  return users.map(sanitizeUser);
+}
+
+async function createUser({ username, name, password, role }) {
+  const cleanUser = String(username || '').trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,32}$/.test(cleanUser)) {
+    throw new Error('Tên đăng nhập chỉ gồm chữ thường, số, dấu chấm/gạch dưới (3–32 ký tự).');
   }
-  return null;
+  const cleanPass = String(password || '');
+  if (cleanPass.length < 6) {
+    throw new Error('Mật khẩu cần tối thiểu 6 ký tự.');
+  }
+  const cleanRole = role === 'admin' ? 'admin' : 'viewer';
+  const cleanName = String(name || '').trim() || (cleanRole === 'admin' ? 'Quản trị viên' : 'Xem báo cáo');
+
+  const users = (await loadUsers(true)).slice();
+  if (users.some((u) => String(u.username || '').toLowerCase() === cleanUser)) {
+    throw new Error(`Tài khoản "${cleanUser}" đã tồn tại.`);
+  }
+
+  const now = new Date().toISOString();
+  const record = {
+    username: cleanUser,
+    name: cleanName,
+    role: cleanRole,
+    active: true,
+    password_hash: hashPassword(cleanPass),
+    created_at: now,
+    updated_at: now
+  };
+  users.push(record);
+  await storage.saveUsers(users);
+  invalidateCache();
+  return sanitizeUser(record);
+}
+
+async function updateUser(targetUsername, updates = {}, actorUsername = '') {
+  const target = String(targetUsername || '').trim().toLowerCase();
+  const actor = String(actorUsername || '').trim().toLowerCase();
+  const users = (await loadUsers(true)).slice();
+  const idx = users.findIndex((u) => String(u.username || '').toLowerCase() === target);
+  if (idx < 0) throw new Error('Không tìm thấy tài khoản.');
+
+  const cur = { ...users[idx] };
+  const nextRole = updates.role !== undefined ? (updates.role === 'admin' ? 'admin' : 'viewer') : cur.role;
+  const nextActive = updates.active !== undefined ? Boolean(updates.active) : (cur.active !== false);
+
+  if (target === actor && (nextRole !== 'admin' || !nextActive)) {
+    throw new Error('Không thể tự hạ quyền hoặc tự khóa tài khoản đang đăng nhập.');
+  }
+
+  const otherActiveAdmins = users.filter((u, i) => i !== idx && u.role === 'admin' && u.active !== false).length;
+  if (cur.role === 'admin' && (nextRole !== 'admin' || !nextActive) && otherActiveAdmins === 0) {
+    throw new Error('Hệ thống phải còn ít nhất 1 tài khoản Quản trị viên đang hoạt động.');
+  }
+
+  if (updates.name !== undefined) {
+    const n = String(updates.name || '').trim();
+    if (n) cur.name = n;
+  }
+  cur.role = nextRole;
+  cur.active = nextActive;
+
+  if (updates.password !== undefined && String(updates.password).length > 0) {
+    if (String(updates.password).length < 6) {
+      throw new Error('Mật khẩu mới cần tối thiểu 6 ký tự.');
+    }
+    cur.password_hash = hashPassword(String(updates.password));
+  }
+  cur.updated_at = new Date().toISOString();
+
+  users[idx] = cur;
+  await storage.saveUsers(users);
+  invalidateCache();
+  return sanitizeUser(cur);
+}
+
+async function deleteUser(targetUsername, actorUsername = '') {
+  const target = String(targetUsername || '').trim().toLowerCase();
+  const actor = String(actorUsername || '').trim().toLowerCase();
+  if (target === actor) {
+    throw new Error('Không thể tự xóa tài khoản đang đăng nhập.');
+  }
+
+  const users = (await loadUsers(true)).slice();
+  const idx = users.findIndex((u) => String(u.username || '').toLowerCase() === target);
+  if (idx < 0) throw new Error('Không tìm thấy tài khoản.');
+
+  const otherActiveAdmins = users.filter((u, i) => i !== idx && u.role === 'admin' && u.active !== false).length;
+  if (users[idx].role === 'admin' && otherActiveAdmins === 0) {
+    throw new Error('Không thể xóa tài khoản Quản trị viên cuối cùng.');
+  }
+
+  users.splice(idx, 1);
+  await storage.saveUsers(users);
+  invalidateCache();
+  return { deleted: target };
 }
 
 function signPayload(b64) {
@@ -155,7 +319,13 @@ function requireAdmin(req, res, next) {
 
 module.exports = {
   COOKIE_NAME,
+  hashPassword,
+  verifyPassword,
   authenticate,
+  listUsers,
+  createUser,
+  updateUser,
+  deleteUser,
   createSessionToken,
   verifySessionToken,
   getSessionUser,
