@@ -118,7 +118,6 @@ window.OmniPages.marketing = {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Quảng cáo &amp; KOC</h1>
-          <p class="text-xs text-slate-500">Kỳ báo cáo: <strong>${win.label}</strong> · Đồng bộ tự động Shopee Ads &amp; TikTok GMV Max</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex bg-slate-200/70 p-1 rounded-xl" id="mkt-subtabs">
@@ -386,7 +385,6 @@ window.OmniPages.marketing = {
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-100">
             <h3 class="text-sm font-bold text-slate-900">Tối ưu ngân sách theo 6 Ca giờ trong ngày</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Phân loại ca giờ nên đẩy thầu, giữ ổn định hay hạ thầu (ngưỡng hòa vốn ước tính ${breakEvenRoas}x)</p>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs sm:text-sm border-collapse tabular-nums">
@@ -699,13 +697,11 @@ window.OmniPages.marketing = {
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
-          <h3 class="text-sm font-bold text-slate-900">Chi phí &amp; Doanh số theo Chiến dịch</h3>
-          <p class="text-xs text-slate-500 mb-3">Đơn vị: nghìn VNĐ</p>
+          <h3 class="text-sm font-bold text-slate-900 mb-3">Chi phí &amp; Doanh số theo Chiến dịch</h3>
           <div class="relative h-80"><canvas id="mkt-chart-camp"></canvas></div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
-          <h3 class="text-sm font-bold text-slate-900">ROAS theo Chiến dịch</h3>
-          <p class="text-xs text-slate-500 mb-3">Tỷ suất hoàn vốn quảng cáo từng chiến dịch</p>
+          <h3 class="text-sm font-bold text-slate-900 mb-3">ROAS theo Chiến dịch</h3>
           <div class="relative h-80"><canvas id="mkt-chart-roas"></canvas></div>
         </div>
       </div>

@@ -73,7 +73,6 @@ window.OmniPages.customers = {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Khách hàng &amp; Mua lại</h1>
-          <p class="text-xs text-slate-500">Tổng hợp tự động từ lịch sử đơn hàng hợp lệ để theo dõi khách VIP và chu kỳ mua lại</p>
         </div>
         <div class="inline-flex bg-slate-200/70 p-1 rounded-xl self-start" id="cust-subtabs">
           <button type="button" data-sub="all" class="subtab-btn ${sub === 'all' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Danh sách Khách hàng</button>

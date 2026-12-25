@@ -89,7 +89,6 @@ window.OmniPages.analytics = {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Phân tích Bán hàng</h1>
-          <p class="text-xs text-slate-500">Chỉ dùng dữ liệu từ file Excel Phân tích bạn nạp vào (không lấy từ API) · ${recs.length} dòng ngày</p>
         </div>
         <div class="inline-flex bg-slate-200/70 p-1 rounded-xl self-start" id="an-subtabs">
           <button type="button" data-sub="funnel" class="subtab-btn ${sub === 'funnel' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Phễu &amp; Lưu lượng</button>
@@ -323,7 +322,6 @@ window.OmniPages.analytics = {
         <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-sm font-bold text-slate-900">Chi tiết Nguồn Doanh thu theo ${granLabelMap[gran]} (${breakdownRows.length} kỳ)</h3>
-            <span class="text-[11px] text-slate-500">Chỉ hiển thị trong khung thời gian đang chọn (${win.label})</span>
           </div>
           <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs">
             ${['day', 'week', 'month', 'year'].map(g => `
@@ -466,7 +464,6 @@ window.OmniPages.analytics = {
                 <span class="font-bold text-slate-900 tabular-nums">${Store.fmtFullVND(cardTotal)} <span class="text-[11px] font-normal text-slate-400">(${pct(cardTotal)})</span></span>
               </div>
             </div>
-            ${noteParts.length > 0 ? `<p class="text-[11px] text-slate-500 pt-1">Nguồn tính kỳ này: ${noteParts.join(' · ')}.</p>` : ''}
             ${gmvTotal === 0 ? `<p class="text-xs text-slate-400">Chưa có dữ liệu nguồn doanh thu trong khung <strong>${win.label}</strong>. Bấm <strong>Nạp Excel Phân tích</strong> và chọn file <code>Shop_Performance_*.xlsx</code>.</p>` : ''}
           </div>
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
@@ -532,7 +529,6 @@ window.OmniPages.analytics = {
               <span class="font-bold text-amber-900 tabular-nums">${Store.fmtFullVND(sum.ads)} <span class="text-[11px] font-normal text-amber-700/80">(${pct(sum.ads)})</span></span>
             </div>
           </div>
-          ${noteParts.length > 0 ? `<p class="text-[11px] text-slate-500 pt-1">Nguồn tính kỳ này: ${noteParts.join(' · ')}.</p>` : ''}
           ${total === 0 ? `<p class="text-xs text-slate-400">Chưa có dữ liệu nguồn doanh thu trong khung <strong>${win.label}</strong>. Bấm <strong>Nạp Excel Phân tích</strong> để nạp file từng shop.</p>` : ''}
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">

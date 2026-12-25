@@ -86,9 +86,6 @@ window.OmniPages.orders = {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Quản lý Đơn hàng</h1>
-          <p class="text-xs text-slate-500">${sub === 'prep'
-            ? `Phiếu nhặt hàng xuyên ngày (không cắt theo khung thời gian) · <strong>${pendingPrepCount}</strong> đơn đang chờ xử lý`
-            : `Tổng cộng <strong>${allOrders.length}</strong> mã đơn hàng trong kỳ đã chọn`}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex bg-slate-200/70 p-1 rounded-xl" id="orders-subtabs">
@@ -682,7 +679,6 @@ window.OmniPages.orders = {
             <div class="flex items-center gap-2">
               <i data-lucide="package-check" class="w-4 h-4 text-brand-600"></i>
               <h3 class="text-xs sm:text-sm font-bold text-slate-900">${mode === 'packed_day' ? `Tổng Hợp Sản Phẩm Đã Đóng Ngày ${fmtDmy(selectedDate)}` : 'Phiếu Nhặt Hàng Theo Sản Phẩm Chính'}</h3>
-              <span class="hidden sm:inline text-[11px] text-slate-400">· Đã nhân combo, bỏ hàng tặng</span>
             </div>
           </div>
           <div class="overflow-x-auto">

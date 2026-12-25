@@ -16,7 +16,6 @@ window.OmniPages.products = {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Quản lý Sản phẩm &amp; Tồn kho</h1>
-          <p class="text-xs text-slate-500">Quản lý kho chung theo Sản phẩm chính và gắn hệ số quy đổi combo cho 3 gian hàng</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           ${sub !== 'master' ? window.OmniApp.renderShopSelectHtml('compact') : ''}
@@ -394,7 +393,7 @@ window.OmniPages.products = {
         <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 class="text-sm font-bold text-slate-900">Top 15 Sản phẩm bán chạy</h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">${win.label} · <strong>${orders.length}</strong> đơn hợp lệ (không tính hủy/hoàn/chưa thanh toán)</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">${win.label} · <strong>${orders.length}</strong> đơn hợp lệ</p>
           </div>
         </div>
         <div class="overflow-x-auto">

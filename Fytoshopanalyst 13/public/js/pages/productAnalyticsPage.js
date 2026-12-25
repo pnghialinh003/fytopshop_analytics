@@ -263,7 +263,6 @@ window.OmniPages.product_analytics = {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Phân tích Sản phẩm chính</h1>
-          <p class="text-xs text-slate-500">Kỳ báo cáo: <strong>${win.label}</strong> · Đã gom 3 shop, quy đổi hệ số Combo &amp; loại bỏ hàng tặng</p>
         </div>
         <div class="inline-flex bg-slate-200/70 p-1 rounded-xl self-start" id="pa-subtabs">
           <button type="button" data-sub="table" class="subtab-btn ${sub === 'table' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Bảng SL &amp; Doanh số</button>
@@ -509,7 +508,6 @@ window.OmniPages.product_analytics = {
             <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
               <div>
                 <h3 class="text-sm font-bold text-slate-900">1. Tổng sản lượng bán qua từng tháng</h3>
-                <p class="text-xs text-slate-500">Biến động sản lượng quy đổi &amp; doanh số theo tháng</p>
               </div>
               <select id="pa-monthly-master" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 font-medium text-slate-700 max-w-[200px]">
                 <option value="all" ${monthlyMasterId === 'all' ? 'selected' : ''}>Tất cả Sản phẩm chính</option>

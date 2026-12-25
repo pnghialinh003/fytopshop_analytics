@@ -197,13 +197,11 @@ window.OmniPages.overview = {
       <!-- Row 1 Charts: GMV & Orders Trend + 3-Shop GMV Share -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h2 class="text-sm font-bold text-slate-900">Xu hướng GMV &amp; Số đơn hợp lệ theo ngày</h2>
-          <p class="text-xs text-slate-500 mb-3">GMV tính bằng triệu VNĐ · Đơn hàng theo trục bên phải</p>
+          <h2 class="text-sm font-bold text-slate-900 mb-3">Xu hướng GMV &amp; Số đơn hợp lệ theo ngày</h2>
           <div class="relative h-72"><canvas id="ov-chart-trend"></canvas></div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h2 class="text-sm font-bold text-slate-900">Tỷ trọng GMV 3 Gian hàng</h2>
-          <p class="text-xs text-slate-500 mb-3">Đóng góp doanh số giữa các sàn</p>
+          <h2 class="text-sm font-bold text-slate-900 mb-3">Tỷ trọng GMV 3 Gian hàng</h2>
           <div class="relative h-72"><canvas id="ov-chart-share"></canvas></div>
         </div>
       </div>
@@ -211,13 +209,11 @@ window.OmniPages.overview = {
       <!-- Row 2 Charts: GMV vs Ads Spend by Shop + Daily Valid vs Cancelled Orders -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h2 class="text-sm font-bold text-slate-900">So sánh GMV &amp; Chi phí Quảng cáo 3 Gian hàng</h2>
-          <p class="text-xs text-slate-500 mb-3">Đơn vị: triệu VNĐ</p>
+          <h2 class="text-sm font-bold text-slate-900 mb-3">So sánh GMV &amp; Chi phí Quảng cáo 3 Gian hàng</h2>
           <div class="relative h-64"><canvas id="ov-chart-shops"></canvas></div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h2 class="text-sm font-bold text-slate-900">Đơn hợp lệ &amp; Đơn hủy/hoàn theo ngày</h2>
-          <p class="text-xs text-slate-500 mb-3">Theo dõi biến động đơn và ngày phát sinh hủy cao</p>
+          <h2 class="text-sm font-bold text-slate-900 mb-3">Đơn hợp lệ &amp; Đơn hủy/hoàn theo ngày</h2>
           <div class="relative h-64"><canvas id="ov-chart-orders"></canvas></div>
         </div>
       </div>
