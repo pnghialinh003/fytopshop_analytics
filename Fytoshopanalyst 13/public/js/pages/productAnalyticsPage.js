@@ -260,7 +260,7 @@ window.OmniPages.product_analytics = {
     const activeProducts = list.filter((p) => p.qty > 0 || p.gmv > 0);
 
     root.innerHTML = `
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="hidden">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Phân tích Sản phẩm chính</h1>
         </div>

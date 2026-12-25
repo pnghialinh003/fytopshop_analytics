@@ -83,23 +83,16 @@ window.OmniPages.orders = {
     ).length;
 
     root.innerHTML = `
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 class="text-lg sm:text-xl font-bold text-slate-900">Quản lý Đơn hàng</h1>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex bg-slate-200/70 p-1 rounded-xl" id="orders-subtabs">
-            <button type="button" data-sub="ledger" class="subtab-btn ${sub === 'ledger' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Sổ Đơn hàng</button>
-            <button type="button" data-sub="prep" class="subtab-btn ${sub === 'prep' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition inline-flex items-center gap-1.5">Chuẩn bị hàng${pendingPrepCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-white">${pendingPrepCount}</span>` : ''}</button>
-            <button type="button" data-sub="cancels" class="subtab-btn ${sub === 'cancels' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Hủy / Hoàn &amp; Chi phí đơn</button>
-          </div>
-          ${sub === 'ledger' ? `<button type="button" id="btn-export-orders-raw" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition">
-            <i data-lucide="download" class="w-3.5 h-3.5 text-brand-600"></i> Xuất đơn Excel
-          </button>` : ''}
-        </div>
+      <div class="hidden" id="orders-subtabs">
+        <button type="button" data-sub="ledger"></button>
+        <button type="button" data-sub="prep"></button>
+        <button type="button" data-sub="cancels"></button>
       </div>
-      ${sub !== 'prep' ? `<div class="flex items-center justify-between gap-2">
+      ${sub !== 'prep' ? `<div class="flex flex-wrap items-center justify-between gap-2">
         ${window.OmniApp.renderShopSelectHtml('auto')}
+        ${sub === 'ledger' ? `<button type="button" id="btn-export-orders-raw" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition">
+          <i data-lucide="download" class="w-3.5 h-3.5 text-brand-600"></i> Xuất đơn Excel
+        </button>` : ''}
       </div>` : ''}
       <div id="orders-sub-body"></div>
     `;

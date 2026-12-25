@@ -70,7 +70,7 @@ window.OmniPages.customers = {
     const careList = list.filter(c => c.daysSince >= 30);
 
     root.innerHTML = `
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="hidden">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Khách hàng &amp; Mua lại</h1>
         </div>

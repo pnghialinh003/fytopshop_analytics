@@ -86,7 +86,7 @@ window.OmniPages.analytics = {
     const recs = this.getExcelAnalyticsRecords();
 
     root.innerHTML = `
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="hidden">
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-slate-900">Phân tích Bán hàng</h1>
         </div>

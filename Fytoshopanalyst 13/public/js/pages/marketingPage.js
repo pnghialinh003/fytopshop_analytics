@@ -115,17 +115,14 @@ window.OmniPages.marketing = {
     `;
 
     root.innerHTML = `
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Quảng cáo &amp; KOC</h1>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex bg-slate-200/70 p-1 rounded-xl" id="mkt-subtabs">
-            <button type="button" data-sub="ledger" class="subtab-btn ${sub === 'ledger' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Chiến dịch &amp; Chi phí</button>
-            <button type="button" data-sub="golden_hours" class="subtab-btn ${sub === 'golden_hours' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Khung giờ vàng &amp; Tối ưu</button>
-            <button type="button" data-sub="charts" class="subtab-btn ${sub === 'charts' ? 'active' : 'text-slate-600'} px-3 py-1.5 rounded-lg text-xs transition">Biểu đồ Hiệu quả</button>
-          </div>
-          <div class="relative" id="add-mkt-wrap">
+      <div class="hidden" id="mkt-subtabs">
+        <button type="button" data-sub="ledger"></button>
+        <button type="button" data-sub="golden_hours"></button>
+        <button type="button" data-sub="charts"></button>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        ${window.OmniApp.renderShopSelectHtml('auto')}
+        <div class="relative" id="add-mkt-wrap">
             <button type="button" id="btn-add-mkt-menu" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm transition">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i> Thêm chi phí
               <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
@@ -138,12 +135,7 @@ window.OmniPages.marketing = {
                 <i data-lucide="edit-3" class="w-3.5 h-3.5 text-brand-600"></i> Nhập thủ công Ads / KOC
               </button>
             </div>
-          </div>
         </div>
-      </div>
-
-      <div class="flex items-center justify-between gap-2">
-        ${window.OmniApp.renderShopSelectHtml('auto')}
       </div>
 
       <!-- Compact Single Header Strip (No Duplicate KPI Cards across Tabs) -->

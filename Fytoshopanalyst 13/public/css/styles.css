@@ -206,3 +206,23 @@ body.role-viewer label:has(#btn-imp-prod-inline),
 body.role-viewer input[type="file"] {
   display: none !important;
 }
+
+/* Compact Dashboard Density */
+#page-root > .hidden + * {
+  margin-top: 0 !important;
+}
+#page-root .gap-5 {
+  gap: 0.875rem;
+}
+#page-root .p-5 {
+  padding: 1rem;
+}
+#page-root .mt-5 {
+  margin-top: 0.875rem;
+}
+#page-root .mb-5 {
+  margin-bottom: 0.875rem;
+}
+#page-root .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.875rem;
+}
