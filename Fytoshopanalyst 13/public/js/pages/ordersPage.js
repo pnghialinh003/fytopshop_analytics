@@ -662,7 +662,7 @@ window.OmniPages.orders = {
             id: master.id,
             code: master.code || '-',
             name: master.name || 'Sản phẩm chính',
-            unit: master.unit || 'Hộp',
+            unit: 'Hộp',
             total: 0,
             byShop: { shopee_api: 0, shopee_manual: 0, tiktok_api: 0 },
             orderIds: new Set()
@@ -776,7 +776,7 @@ window.OmniPages.orders = {
                   </div>
                   <div class="flex items-baseline justify-between text-xs tabular-nums">
                     <span class="font-bold text-slate-900">${b.orders.length} đơn</span>
-                    <span class="font-bold text-[#6E3264]">${b.units.toLocaleString('vi-VN')} hộp/lọ</span>
+                    <span class="font-bold text-[#6E3264]">${b.units.toLocaleString('vi-VN')} Hộp</span>
                   </div>
                   <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
                     <span>SP thường: <strong class="text-slate-800">${b.shopCounts.shopee_api}</strong></span>

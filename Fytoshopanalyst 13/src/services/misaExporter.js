@@ -193,7 +193,7 @@ function resolveMisaItem(shopId, it, findMatchingSku, masterById) {
       code: String(master.code || 'CHUA_CO_MA').trim() || 'CHUA_CO_MA',
       name: String(master.name || prod || 'Sản phẩm').trim(),
       isGift: false,
-      unit: String(master.unit || 'Hộp').trim() || 'Hộp',
+      unit: 'Hộp',
       packQty
     };
   }

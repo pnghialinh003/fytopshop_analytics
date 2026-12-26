@@ -67,7 +67,7 @@ window.OmniPages.product_analytics = {
         id: m.id,
         code: m.code,
         name: m.name,
-        unit: m.unit || 'Hộp',
+        unit: 'Hộp',
         ordersSet: new Set(),
         qty: 0,
         gmv: 0,

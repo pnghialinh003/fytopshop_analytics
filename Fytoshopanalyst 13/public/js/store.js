@@ -26,7 +26,7 @@ window.OmniStore = (function () {
             records: parsed.records,
             orders: Array.isArray(parsed.orders) ? parsed.orders : [],
             skus: parsed.skus,
-            masterProducts: Array.isArray(parsed.masterProducts) ? parsed.masterProducts : [],
+            masterProducts: Array.isArray(parsed.masterProducts) ? parsed.masterProducts.map(m => ({ ...m, unit: 'Hộp' })) : [],
             marketingLogs: Array.isArray(parsed.marketingLogs) ? parsed.marketingLogs : [],
             channelSummary: parsed.channelSummary || {},
             lastSync: parsed.lastSync || { shopee_api: 'Chưa kết nối', tiktok_api: 'Chưa kết nối' }
@@ -100,7 +100,7 @@ window.OmniStore = (function () {
 
       const hasRemoteData = (remote.records && remote.records.length) || (remote.orders && remote.orders.length) || (remote.skus && remote.skus.length) || (remote.masterProducts && remote.masterProducts.length);
       if (hasRemoteData) {
-        state.data.masterProducts = Array.isArray(remote.masterProducts) ? remote.masterProducts : state.data.masterProducts;
+        state.data.masterProducts = Array.isArray(remote.masterProducts) ? remote.masterProducts.map(m => ({ ...m, unit: 'Hộp' })) : state.data.masterProducts;
         state.data.skus = Array.isArray(remote.skus) && remote.skus.length ? remote.skus : state.data.skus;
         state.data.orders = Array.isArray(remote.orders) ? remote.orders : state.data.orders;
         state.data.records = Array.isArray(remote.records) ? remote.records : state.data.records;
@@ -151,7 +151,7 @@ window.OmniStore = (function () {
         const fp = computeFingerprint(remote);
         if (fp !== lastDataFingerprint) {
           lastDataFingerprint = fp;
-          if (Array.isArray(remote.masterProducts)) state.data.masterProducts = remote.masterProducts;
+          if (Array.isArray(remote.masterProducts)) state.data.masterProducts = remote.masterProducts.map(m => ({ ...m, unit: 'Hộp' }));
           if (Array.isArray(remote.skus) && remote.skus.length) state.data.skus = remote.skus;
           if (Array.isArray(remote.orders)) state.data.orders = remote.orders;
           if (Array.isArray(remote.records)) state.data.records = remote.records;

@@ -184,7 +184,7 @@ async function readDb() {
   return {
     tokens,
     lastSync,
-    masterProducts: mpData || [],
+    masterProducts: (mpData || []).map(m => ({ ...m, unit: 'Hộp' })),
     skus: (skuData || []).map(s => ({
       ...s,
       price: Number(s.price) || 0,
@@ -250,7 +250,7 @@ async function syncFullState(payload) {
       id: String(m.id),
       code: String(m.code || m.id),
       name: String(m.name || ''),
-      unit: String(m.unit || 'Hộp'),
+      unit: 'Hộp',
       stock_initial: Math.max(0, Math.round(Number(m.stock_initial) || 0)),
       updated_at: now
     }));
