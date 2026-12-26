@@ -546,7 +546,7 @@ window.OmniPages.orders = {
 
     // Chia phiếu nhặt hàng theo khung 2 giờ từ 07:30 đến 17:30 (tự ẩn khung trống)
     const prepBatches = [];
-    if (mode !== 'packed_day' && allModeOrders.length > 0) {
+    if (mode === 'processed' && allModeOrders.length > 0) {
       const START_MIN = 7 * 60 + 30;
       const END_MIN = 17 * 60 + 30;
       const STEP_MIN = 120;
@@ -608,7 +608,7 @@ window.OmniPages.orders = {
     }
 
     let selectedSlotKey = Store.state.filters.prepSlotKey;
-    if (mode === 'packed_day' || prepBatches.length === 0) {
+    if (mode !== 'processed' || prepBatches.length === 0) {
       selectedSlotKey = null;
     } else if (selectedSlotKey === undefined) {
       selectedSlotKey = prepBatches[0].key;
@@ -761,7 +761,7 @@ window.OmniPages.orders = {
           </div>
         </div>
 
-        ${mode !== 'packed_day' && prepBatches.length > 0 ? `
+        ${mode === 'processed' && prepBatches.length > 0 ? `
           <div id="prep-batch-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             ${prepBatches.map((b) => {
               const isSelected = activeBatch && activeBatch.key === b.key;
@@ -791,6 +791,7 @@ window.OmniPages.orders = {
           </div>
         ` : ''}
 
+        ${mode !== 'pending' ? `
         <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
           <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -832,6 +833,7 @@ window.OmniPages.orders = {
             </table>
           </div>
         </div>
+        ` : ''}
 
         <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
           <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
