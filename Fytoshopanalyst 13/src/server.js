@@ -497,7 +497,7 @@ app.post('/api/v1/export/misa-packed-day', async (req, res) => {
     const date = String(req.body?.date || '').trim();
     const shopId = String(req.body?.shopId || 'all').trim();
     const db = await storage.readDb();
-    const result = await misaExporter.buildMisaPackedDayWorkbook(db.orders || [], date, shopId);
+    const result = await misaExporter.buildMisaPackedDayWorkbook(db.orders || [], date, shopId, { skus: db.skus || [], masterProducts: db.masterProducts || [] });
     const encodedName = encodeURIComponent(result.filename);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="Mau_Ban_hang_Misa_${date}.xlsx"; filename*=UTF-8''${encodedName}`);

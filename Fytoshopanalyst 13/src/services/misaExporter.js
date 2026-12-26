@@ -20,27 +20,192 @@ const MISA_CATALOG = [
   { kw: 'lactofibre', code: 'HB0211', name: 'Thực phẩm bảo vế sức khỏe Lactofibre 100ml', isGift: false, unit: 'Hộp' }
 ];
 
-function isGiftText(prod, variant) {
-  const txt = `${prod || ''} ${variant || ''}`.toLowerCase();
-  return ['hàng tặng', 'quà tặng', 'tăm bông', 'bàn chải', 'dr.obok'].some(k => txt.includes(k));
+function normText(s) {
+  return String(s || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-function detectCombo(prod, variant) {
+function normCleanName(s) {
+  return normText(s)
+    .replace(/[\[\]()【】|\-–_,]+/g, ' ')
+    .replace(/\bcomb[o]?\s*(\d+)\b/g, 'combo $1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isGiftText(prod, variant) {
+  const p = normText(prod);
+  const v = normText(variant);
+  const txt = `${p} ${v}`;
+  if (['hàng tặng', 'quà tặng', 'qùa tặng', 'tăm bông', 'bàn chải', 'dr.obok'].some(k => txt.includes(k))) return true;
+  if (v && /(?:không\s*bán|\bgift\b)/i.test(v)) return true;
+  return false;
+}
+
+function detectPackQty(prod, variant) {
   const txt = `${prod || ''} ${variant || ''}`;
-  const m = txt.match(/combo\s*(\d+)/i);
-  if (m) return Math.max(1, parseInt(m[1], 10) || 1);
+  const patterns = [
+    /combo\s*(\d+)/i,
+    /bộ\s*(\d+)/i,
+    /mua\s*(\d+)/i,
+    /(\d+)\s*(?:hộp|chai|lọ|ống|tuýp|gói)\b/i,
+    /\bx\s*(\d+)\b/i
+  ];
+  for (const re of patterns) {
+    const m = txt.match(re);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (Number.isFinite(n) && n >= 2 && n <= 20) return n;
+    }
+  }
   return 1;
 }
 
-function mapMisaItem(prod, variant) {
-  const txt = `${prod || ''} ${variant || ''}`.toLowerCase();
+function mapCatalogByText(text) {
+  const txt = normText(text);
   for (const entry of MISA_CATALOG) {
     if (txt.includes(entry.kw)) return entry;
   }
-  return { code: 'CHUA_CO_MA', name: String(prod || 'Sản phẩm'), isGift: false, unit: 'Hộp' };
+  return null;
 }
 
-async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'all') {
+function buildSkuMatcher(skus = []) {
+  const byShop = new Map();
+  for (const s of skus || []) {
+    if (!s) continue;
+    const sid = s.shop_id || '';
+    const skuVarNorm = normText(s.variant);
+    const entry = {
+      sku: s,
+      skuIdNorm: normText(s.sku_id),
+      modelIdNorm: normText(s.model_id),
+      sellerSkuNorm: normText(s.seller_sku),
+      prodIdNorm: normText(s.product_id),
+      skuNameNorm: normText(s.name),
+      skuCleanNorm: normCleanName(s.name),
+      skuVarNorm,
+      hasSpecificVariant: Boolean(skuVarNorm && skuVarNorm !== 'mặc định'),
+      packQty: Math.max(1, Math.round(Number(s.pack_qty) || 1)),
+      masterBonus: s.master_id ? 5 : 0
+    };
+    if (!byShop.has(sid)) byShop.set(sid, []);
+    byShop.get(sid).push(entry);
+  }
+
+  function scoreEntry(entry, itSku, itProd, itClean, itVar, itPack) {
+    const { skuIdNorm, modelIdNorm, sellerSkuNorm, prodIdNorm, skuNameNorm, skuCleanNorm, skuVarNorm, hasSpecificVariant, packQty } = entry;
+
+    if (itSku && itSku !== '-') {
+      if ((skuIdNorm && itSku === skuIdNorm) || (modelIdNorm && itSku === modelIdNorm) || (sellerSkuNorm && itSku === sellerSkuNorm)) {
+        return 1000;
+      }
+      if (prodIdNorm && itSku === prodIdNorm) {
+        if (hasSpecificVariant && itVar) {
+          if (itVar === skuVarNorm) return 900;
+          if (itVar.includes(skuVarNorm) || skuVarNorm.includes(itVar)) return 850;
+          return 0;
+        }
+        return hasSpecificVariant ? 700 : 880;
+      }
+    }
+
+    if (!skuNameNorm || !itProd) return 0;
+
+    let packAdj = 0;
+    if (itPack > 1) {
+      packAdj = (packQty === itPack) ? 200 : -150;
+    } else if (packQty > 1) {
+      packAdj = -150;
+    }
+
+    if (itProd === skuNameNorm || (itClean && skuCleanNorm && itClean === skuCleanNorm)) {
+      if (hasSpecificVariant) {
+        if (!itVar) return 550 + packAdj;
+        if (itVar === skuVarNorm) return 800 + packAdj;
+        if (itVar.includes(skuVarNorm) || skuVarNorm.includes(itVar)) return 750 + packAdj;
+        return 0;
+      }
+      return (itVar ? 600 : 780) + packAdj;
+    }
+
+    const rawSub = itProd.includes(skuNameNorm) || skuNameNorm.includes(itProd);
+    const cleanSub = Boolean(itClean && skuCleanNorm && (itClean.includes(skuCleanNorm) || skuCleanNorm.includes(itClean)));
+    if (rawSub || cleanSub) {
+      const lenBonus = Math.min((skuCleanNorm || skuNameNorm).length, 150);
+      if (hasSpecificVariant && itVar) {
+        if (itVar === skuVarNorm) return 400 + lenBonus + packAdj;
+        if (itVar.includes(skuVarNorm) || skuVarNorm.includes(itVar)) return 350 + lenBonus + packAdj;
+        return 0;
+      }
+      return Math.max(1, 200 + lenBonus + packAdj);
+    }
+
+    return 0;
+  }
+
+  return function findMatchingSku(shopId, itSkuRaw, itProdRaw, itVarRaw) {
+    const list = byShop.get(shopId || '');
+    if (!list || list.length === 0) return null;
+    const itSku = normText(itSkuRaw);
+    const itProd = normText(itProdRaw);
+    const itClean = normCleanName(itProdRaw);
+    const itVar = normText(itVarRaw);
+    const itPack = detectPackQty(itProdRaw, itVarRaw);
+
+    let best = null;
+    let bestScore = 0;
+    for (const entry of list) {
+      const baseSc = scoreEntry(entry, itSku, itProd, itClean, itVar, itPack);
+      const sc = baseSc > 0 ? baseSc + entry.masterBonus : 0;
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = entry.sku;
+        if (bestScore >= 1005) break;
+      }
+    }
+    return best;
+  };
+}
+
+function resolveMisaItem(shopId, it, findMatchingSku, masterById) {
+  const prod = it.product || '';
+  const variant = it.variant || '';
+  const skuId = it.sku_id || '';
+
+  const textMapped = mapCatalogByText(`${prod} ${variant}`);
+  if (isGiftText(prod, variant) || (textMapped && textMapped.isGift)) {
+    const gift = textMapped || { code: 'CHUA_CO_MA', name: String(prod || 'Hàng tặng'), isGift: true, unit: 'Cái' };
+    return { ...gift, isGift: true, packQty: 1 };
+  }
+
+  // Ưu tiên khớp đúng SKU đã gắn Sản phẩm chính + Hệ số quy đổi (pack_qty) trong Database
+  const matchedSku = findMatchingSku(shopId, skuId, prod, variant);
+  const packQty = matchedSku
+    ? Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1))
+    : detectPackQty(prod, variant);
+
+  if (matchedSku && matchedSku.master_id && masterById.has(matchedSku.master_id)) {
+    const master = masterById.get(matchedSku.master_id);
+    const canonical = mapCatalogByText(`${master.name || ''} ${master.code || ''}`);
+    if (canonical && !canonical.isGift) {
+      return { ...canonical, isGift: false, packQty };
+    }
+    return {
+      code: String(master.code || 'CHUA_CO_MA').trim() || 'CHUA_CO_MA',
+      name: String(master.name || prod || 'Sản phẩm').trim(),
+      isGift: false,
+      unit: String(master.unit || 'Hộp').trim() || 'Hộp',
+      packQty
+    };
+  }
+
+  if (textMapped) {
+    return { ...textMapped, isGift: false, packQty };
+  }
+
+  return { code: 'CHUA_CO_MA', name: String(prod || 'Sản phẩm'), isGift: false, unit: 'Hộp', packQty };
+}
+
+async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'all', catalog = {}) {
   const ymd = String(targetDate || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
     throw new Error('Ngày xuất MISA không hợp lệ (định dạng YYYY-MM-DD).');
@@ -63,6 +228,9 @@ async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'a
     throw new Error(`Không có đơn hàng nào ghi nhận đã đóng trong ngày ${ddmmyyyy}.`);
   }
 
+  const findMatchingSku = buildSkuMatcher(catalog.skus || []);
+  const masterById = new Map((catalog.masterProducts || []).map((m) => [m.id, m]));
+
   // Aggregate by (shop_id, code, isPromo)
   const agg = new Map();
   const shopOrderCounts = { shopee_manual: 0, shopee_api: 0, tiktok_api: 0 };
@@ -80,28 +248,26 @@ async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'a
     shopOrderCounts[sid] = (shopOrderCounts[sid] || 0) + 1;
     const items = (Array.isArray(o.items) && o.items.length > 0)
       ? o.items
-      : [{ product: o.product, variant: '', qty: o.qty || 1, gmv: o.gmv || 0, orig_gmv: o.gmv || 0 }];
+      : [{ sku_id: o.sku_id || '', product: o.product, variant: '', qty: o.qty || 1, gmv: o.gmv || 0, orig_gmv: o.gmv || 0 }];
     const orderDisc = Number(o.discount) || 0;
 
     const mainItems = [];
     let giftGmvPool = 0;
 
     for (const it of items) {
-      const prod = it.product || '';
-      const variant = it.variant || '';
       const qtyRaw = Math.max(1, Number(it.qty) || 1);
-      const mapped = mapMisaItem(prod, variant);
-      if (isGiftText(prod, variant) || mapped.isGift) {
+      const resolved = resolveMisaItem(sid, it, findMatchingSku, masterById);
+      if (resolved.isGift) {
         giftGmvPool += Number(it.gmv) || 0;
-        const b = getBucket(sid, mapped.code, true, mapped.name, mapped.unit);
+        const b = getBucket(sid, resolved.code, true, resolved.name, resolved.unit);
         b.qty += qtyRaw;
       } else {
-        mainItems.push({ it, mapped, qtyRaw });
+        mainItems.push({ it, resolved, qtyRaw });
       }
     }
 
-    mainItems.forEach(({ it, mapped, qtyRaw }, idx) => {
-      const qtyFinal = qtyRaw * detectCombo(it.product, it.variant);
+    mainItems.forEach(({ it, resolved, qtyRaw }, idx) => {
+      const qtyFinal = qtyRaw * resolved.packQty;
       let amt = 0;
       if (sid === 'tiktok_api') {
         amt = Number(it.orig_gmv) || Number(it.gmv) || 0;
@@ -109,7 +275,7 @@ async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'a
         amt = (Number(it.gmv) || 0) + (idx === 0 ? giftGmvPool : 0);
       }
       const disc = idx === 0 ? orderDisc : 0;
-      const b = getBucket(sid, mapped.code, false, mapped.name, mapped.unit);
+      const b = getBucket(sid, resolved.code, false, resolved.name, resolved.unit);
       b.qty += qtyFinal;
       b.amount += amt;
       b.discount += disc;
@@ -121,7 +287,6 @@ async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'a
   const ws = wb.getWorksheet('Ban hang');
   if (!ws) throw new Error('File mẫu MISA thiếu sheet "Ban hang".');
 
-  // Remove any template sample rows from row 9 onward
   while (ws.rowCount >= 9) {
     ws.spliceRows(9, 1);
   }
