@@ -523,7 +523,7 @@ window.OmniPages.orders = {
     const allModeOrders = mode === 'packed_day'
       ? packedDayList
       : (mode === 'processed' ? processedList : pendingList)
-          .slice().sort((a, b) => String(a.paid_time || a.time || '').localeCompare(String(b.paid_time || b.time || '')));
+          .slice().sort((a, b) => String((mode === 'processed' ? a.prepared_time : '') || a.paid_time || a.time || '').localeCompare(String((mode === 'processed' ? b.prepared_time : '') || b.paid_time || b.time || '')));
 
     const masterById = new Map((Store.state.data.masterProducts || []).map((m) => [m.id, m]));
     const countOrderUnits = (order) => {
@@ -543,21 +543,6 @@ window.OmniPages.orders = {
       return totalU;
     };
 
-    const loadPrintedSlots = () => {
-      try {
-        const raw = localStorage.getItem('fyto_prep_printed_slots_v1');
-        return new Set(Array.isArray(JSON.parse(raw)) ? JSON.parse(raw) : []);
-      } catch (_) {
-        return new Set();
-      }
-    };
-    const savePrintedSlots = (setObj) => {
-      try {
-        const arr = Array.from(setObj).slice(-200);
-        localStorage.setItem('fyto_prep_printed_slots_v1', JSON.stringify(arr));
-      } catch (_) {}
-    };
-    const printedSlots = loadPrintedSlots();
 
     // Chia phiếu nhặt hàng theo khung 2 giờ từ 07:30 đến 17:30 (tự ẩn khung trống)
     const prepBatches = [];
@@ -568,7 +553,7 @@ window.OmniPages.orders = {
       const fmtMin = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
       const uniqueDates = new Set();
       const orderSlotInfo = allModeOrders.map((o) => {
-        const raw = String(o.paid_time || o.time || '').trim();
+        const raw = String(o.prepared_time || o.paid_time || o.time || '').trim();
         const ymd = raw.slice(0, 10) || todayYmd;
         const hhmm = raw.slice(11, 16);
         const parts = hhmm.split(':').map(Number);
@@ -780,20 +765,14 @@ window.OmniPages.orders = {
           <div id="prep-batch-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             ${prepBatches.map((b) => {
               const isSelected = activeBatch && activeBatch.key === b.key;
-              const isPrinted = printedSlots.has(b.key);
               return `
                 <div role="button" tabindex="0" data-slot-key="${this.escHtml(b.key)}" class="prep-batch-card text-left p-3 rounded-xl border transition cursor-pointer select-none ${
                   isSelected
                     ? 'border-[#6E3264] bg-[#faf4f9] ring-2 ring-[#6E3264]/15 shadow-sm'
                     : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
                 }">
-                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <div class="mb-1.5">
                     <span class="text-xs font-extrabold ${isSelected ? 'text-[#6E3264]' : 'text-slate-900'}">Phiếu #${b.index} · ${this.escHtml(b.label)}</span>
-                    <button type="button" data-toggle-print="${this.escHtml(b.key)}" title="Bấm để đổi trạng thái in" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition ${
-                      isPrinted
-                        ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80'
-                        : 'bg-amber-50 text-amber-700 border border-amber-200/80 hover:bg-amber-100'
-                    }">${isPrinted ? '<i data-lucide="check" class="w-3 h-3"></i>Đã in' : 'Chưa in'}</button>
                   </div>
                   <div class="flex items-baseline justify-between text-xs tabular-nums">
                     <span class="font-bold text-slate-900">${b.orders.length} đơn</span>
@@ -820,11 +799,7 @@ window.OmniPages.orders = {
                 ? `Tổng Hợp Sản Phẩm Đã Đóng Ngày ${fmtDmy(selectedDate)}`
                 : (activeBatch ? `Phiếu Nhặt Hàng · Phiếu #${activeBatch.index} (${this.escHtml(activeBatch.label)})` : 'Phiếu Nhặt Hàng Theo Sản Phẩm Chính')}</h3>
             </div>
-            ${mode !== 'packed_day' && masterRows.length > 0 ? `
-              <button type="button" id="btn-prep-print-slip" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#6E3264] hover:bg-[#58254f] text-white text-xs font-semibold shadow-sm transition">
-                <i data-lucide="printer" class="w-3.5 h-3.5"></i> In phiếu
-              </button>
-            ` : ''}
+
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse tabular-nums">
@@ -908,92 +883,11 @@ window.OmniPages.orders = {
     const batchCardsWrap = document.getElementById('prep-batch-cards');
     if (batchCardsWrap) {
       batchCardsWrap.addEventListener('click', (e) => {
-        const toggleBtn = e.target.closest('button[data-toggle-print]');
-        if (toggleBtn) {
-          e.stopPropagation();
-          const k = toggleBtn.dataset.togglePrint;
-          if (printedSlots.has(k)) printedSlots.delete(k);
-          else printedSlots.add(k);
-          savePrintedSlots(printedSlots);
-          window.OmniApp.renderCurrentPage();
-          return;
-        }
         const card = e.target.closest('[data-slot-key]');
         if (!card) return;
         const k = card.dataset.slotKey;
         Store.state.filters.prepSlotKey = (Store.state.filters.prepSlotKey === k) ? null : k;
         window.OmniApp.renderCurrentPage();
-      });
-    }
-
-    const printSlipBtn = document.getElementById('btn-prep-print-slip');
-    if (printSlipBtn) {
-      printSlipBtn.addEventListener('click', () => {
-        const titleText = activeBatch
-          ? `PHIẾU NHẶT HÀNG — ĐỢT #${activeBatch.index} (${activeBatch.label})`
-          : `PHIẾU NHẶT HÀNG (${mode === 'processed' ? 'Đã xử lý' : 'Chưa xử lý'})`;
-        const totalUnitsPrint = masterRows.reduce((acc, r) => acc + r.total, 0);
-        const nowStr = new Date().toLocaleString('vi-VN', { hour12: false });
-        const rowsHtml = masterRows.map((r) => `
-          <tr>
-            <td style="text-align:center;width:28px;"><span style="display:inline-block;width:13px;height:13px;border:1px solid #475569;border-radius:2px;"></span></td>
-            <td style="font-family:monospace;font-weight:700;">${this.escHtml(r.code)}</td>
-            <td style="font-weight:600;">${this.escHtml(r.name)}</td>
-            <td style="text-align:right;">${r.byShop.shopee_api || '—'}</td>
-            <td style="text-align:right;">${r.byShop.shopee_manual || '—'}</td>
-            <td style="text-align:right;">${r.byShop.tiktok_api || '—'}</td>
-            <td style="text-align:right;font-weight:800;">${r.total.toLocaleString('vi-VN')} ${this.escHtml(r.unit)}</td>
-          </tr>
-        `).join('');
-        const ordersHtml = prepOrders.map((o, idx) => {
-          const sh = (Store.SHOPS[o.shop_id] || Store.SHOPS.shopee_manual).name.replace('Shopee ', 'SP ');
-          const tm = String(o.paid_time || o.time || '').slice(11, 16) || '';
-          return `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed #e2e8f0;font-size:11px;">
-            <span style="font-family:monospace;font-weight:600;">${idx + 1}. ${this.escHtml(o.order_id)}</span>
-            <span style="color:#64748b;">${this.escHtml(tm)} · ${this.escHtml(sh)}</span>
-          </div>`;
-        }).join('');
-        const w = window.open('', '_blank', 'width=820,height=900');
-        if (w) {
-          w.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${this.escHtml(titleText)}</title>
-            <style>
-              body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:20px;font-size:12px;}
-              table{width:100%;border-collapse:collapse;margin:12px 0;}
-              th,td{padding:6px 8px;border-bottom:1px solid #cbd5e1;text-align:left;}
-              th{background:#f1f5f9;font-size:11px;text-transform:uppercase;border-top:1px solid #64748b;border-bottom:1px solid #64748b;}
-              @media print{body{margin:8mm;}}
-            </style></head><body>
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">
-              <div>
-                <div style="font-size:11px;font-weight:700;color:#6E3264;">FYTO+ ECOM · KHO HÀNG</div>
-                <div style="font-size:16px;font-weight:800;margin-top:2px;">${this.escHtml(titleText)}</div>
-              </div>
-              <div style="text-align:right;font-size:11px;">
-                <div style="font-weight:800;background:#0f172a;color:#fff;padding:3px 8px;border-radius:6px;display:inline-block;">${prepOrders.length} ĐƠN · ${totalUnitsPrint.toLocaleString('vi-VN')} SP</div>
-                <div style="color:#64748b;margin-top:4px;">In lúc: ${this.escHtml(nowStr)}</div>
-              </div>
-            </div>
-            <table>
-              <thead><tr><th style="text-align:center;">✓</th><th>Mã SP</th><th>Tên Sản Phẩm Chính</th><th style="text-align:right;">SP Thg</th><th style="text-align:right;">Mall</th><th style="text-align:right;">TikTok</th><th style="text-align:right;">Tổng Lấy</th></tr></thead>
-              <tbody>${rowsHtml}</tbody>
-              <tfoot><tr style="font-weight:800;background:#f8fafc;border-top:2px solid #0f172a;"><td colspan="6" style="text-align:right;">TỔNG CỘNG</td><td style="text-align:right;">${totalUnitsPrint.toLocaleString('vi-VN')} SP</td></tr></tfoot>
-            </table>
-            <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;margin-top:12px;margin-bottom:4px;">Danh sách ${prepOrders.length} mã đơn:</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;">${ordersHtml}</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px;text-align:center;">
-              <div><strong>Người nhặt hàng</strong><div style="color:#94a3b8;font-size:10px;margin-top:34px;">(Ký &amp; ghi rõ họ tên)</div></div>
-              <div><strong>Người kiểm đóng gói</strong><div style="color:#94a3b8;font-size:10px;margin-top:34px;">(Ký &amp; ghi rõ họ tên)</div></div>
-            </div>
-          </body></html>`);
-          w.document.close();
-          w.focus();
-          setTimeout(() => { try { w.print(); } catch (_) {} }, 250);
-        }
-        if (activeBatch) {
-          printedSlots.add(activeBatch.key);
-          savePrintedSlots(printedSlots);
-          window.OmniApp.renderCurrentPage();
-        }
       });
     }
 
