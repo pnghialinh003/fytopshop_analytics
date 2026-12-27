@@ -231,24 +231,40 @@ async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'a
   const findMatchingSku = buildSkuMatcher(catalog.skus || []);
   const masterById = new Map((catalog.masterProducts || []).map((m) => [m.id, m]));
 
-  // Aggregate by (shop_id, code, isPromo)
+  // Aggregate by (shop_id, isZeroVoucher, code, isPromo)
   const agg = new Map();
-  const shopOrderCounts = { shopee_manual: 0, shopee_api: 0, tiktok_api: 0 };
+  const shopPaidCounts = { shopee_manual: 0, shopee_api: 0, tiktok_api: 0 };
+  const shopZeroCounts = { shopee_manual: 0, shopee_api: 0, tiktok_api: 0 };
 
-  const getBucket = (sid, code, isPromo, name, unit) => {
-    const key = `${sid}|${code}|${isPromo ? '1' : '0'}`;
+  const getBucket = (sid, isZeroVoucher, code, isPromo, name, unit) => {
+    const key = `${sid}|${isZeroVoucher ? 'Z' : 'P'}|${code}|${isPromo ? '1' : '0'}`;
     if (!agg.has(key)) {
-      agg.set(key, { sid, code, isPromo, name, unit, qty: 0, amount: 0, discount: 0 });
+      agg.set(key, { sid, isZeroVoucher, code, isPromo, name, unit, qty: 0, amount: 0, discount: 0 });
     }
     return agg.get(key);
   };
 
   for (const o of orders) {
     const sid = o.shop_id;
-    shopOrderCounts[sid] = (shopOrderCounts[sid] || 0) + 1;
     const items = (Array.isArray(o.items) && o.items.length > 0)
       ? o.items
       : [{ sku_id: o.sku_id || '', product: o.product, variant: '', qty: o.qty || 1, gmv: o.gmv || 0, orig_gmv: o.gmv || 0 }];
+    const itemsGmvSum = items.reduce((sum, it) => sum + (Number(it.gmv) || 0), 0);
+    const isZeroOrder = (Number(o.gmv) || 0) <= 0 && itemsGmvSum <= 0;
+
+    if (isZeroOrder) {
+      shopZeroCounts[sid] = (shopZeroCounts[sid] || 0) + 1;
+      for (const it of items) {
+        const qtyRaw = Math.max(1, Number(it.qty) || 1);
+        const resolved = resolveMisaItem(sid, it, findMatchingSku, masterById);
+        const qtyFinal = resolved.isGift ? qtyRaw : (qtyRaw * resolved.packQty);
+        const b = getBucket(sid, true, resolved.code, true, resolved.name, resolved.unit);
+        b.qty += qtyFinal;
+      }
+      continue;
+    }
+
+    shopPaidCounts[sid] = (shopPaidCounts[sid] || 0) + 1;
     const orderDisc = Number(o.discount) || 0;
 
     const mainItems = [];
@@ -259,7 +275,7 @@ async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'a
       const resolved = resolveMisaItem(sid, it, findMatchingSku, masterById);
       if (resolved.isGift) {
         giftGmvPool += Number(it.gmv) || 0;
-        const b = getBucket(sid, resolved.code, true, resolved.name, resolved.unit);
+        const b = getBucket(sid, false, resolved.code, true, resolved.name, resolved.unit);
         b.qty += qtyRaw;
       } else {
         mainItems.push({ it, resolved, qtyRaw });
@@ -275,7 +291,7 @@ async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'a
         amt = (Number(it.gmv) || 0) + (idx === 0 ? giftGmvPool : 0);
       }
       const disc = idx === 0 ? orderDisc : 0;
-      const b = getBucket(sid, resolved.code, false, resolved.name, resolved.unit);
+      const b = getBucket(sid, false, resolved.code, false, resolved.name, resolved.unit);
       b.qty += qtyFinal;
       b.amount += amt;
       b.discount += disc;
@@ -296,20 +312,33 @@ async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'a
   let totalRows = 0;
 
   for (const sid of shopSequence) {
-    const rows = Array.from(agg.values())
-      .filter(b => b.sid === sid)
-      .sort((a, b) => Number(a.isPromo) - Number(b.isPromo) || a.code.localeCompare(b.code));
-    if (rows.length === 0) continue;
-
     const meta = SHOP_META[sid];
-    const docNo = `${meta.prefix}00001.${ddmm}`;
-    const reason = `Bán hàng ${meta.name} ngày ${ddmmyyyy} (gộp ${shopOrderCounts[sid]} đơn chuẩn bị hàng)`;
+    const voucherSpecs = [
+      {
+        isZeroVoucher: false,
+        docNo: `${meta.prefix}00001.${ddmm}`,
+        reason: `Bán hàng ${meta.name} ngày ${ddmmyyyy} (gộp ${shopPaidCounts[sid] || 0} đơn chuẩn bị hàng)`
+      },
+      {
+        isZeroVoucher: true,
+        docNo: `${meta.prefix}00002.${ddmm}`,
+        reason: `Đơn 0 đồng ${meta.name} ngày ${ddmmyyyy} (gộp ${shopZeroCounts[sid] || 0} đơn chuẩn bị hàng)`
+      }
+    ];
 
-    for (const rec of rows) {
-      const r = rowIdx;
-      const row = ws.getRow(r);
-      const finalAmt = rec.isPromo ? 0 : Math.round(rec.amount);
-      const finalDisc = rec.isPromo ? 0 : Math.round(rec.discount);
+    for (const vSpec of voucherSpecs) {
+      const rows = Array.from(agg.values())
+        .filter(b => b.sid === sid && b.isZeroVoucher === vSpec.isZeroVoucher)
+        .sort((a, b) => Number(a.isPromo) - Number(b.isPromo) || a.code.localeCompare(b.code));
+      if (rows.length === 0) continue;
+
+      const { docNo, reason } = vSpec;
+
+      for (const rec of rows) {
+        const r = rowIdx;
+        const row = ws.getRow(r);
+        const finalAmt = (rec.isPromo || vSpec.isZeroVoucher) ? 0 : Math.round(rec.amount);
+        const finalDisc = (rec.isPromo || vSpec.isZeroVoucher) ? 0 : Math.round(rec.discount);
 
       row.getCell(1).value = 'Bán hàng hóa trong nước';
       row.getCell(2).value = 'Chưa thu tiền';
@@ -348,9 +377,10 @@ async function buildMisaPackedDayWorkbook(allOrders, targetDate, shopFilter = 'a
         row.getCell(46).value = finalDisc;
       }
 
-      row.commit();
-      rowIdx += 1;
-      totalRows += 1;
+        row.commit();
+        rowIdx += 1;
+        totalRows += 1;
+      }
     }
   }
 
