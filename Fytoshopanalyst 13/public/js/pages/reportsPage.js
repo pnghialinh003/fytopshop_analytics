@@ -86,7 +86,8 @@ window.OmniPages.reports = (function () {
     { id: 'cancel_return', name: 'Đơn hoàn & hủy', groupBy: 'day', statusFilter: 'all', metrics: ['total_orders', 'completed_orders', 'cancelled_orders', 'returned_orders', 'cancel_return_rate', 'lost_gmv'] },
     { id: 'gmv_by_order', name: 'GMV theo đơn', groupBy: 'order', statusFilter: 'all', orderCols: ['time', 'shop_name', 'product_summary', 'qty', 'status', 'gmv', 'platform_fee', 'net_revenue'] },
     { id: 'shop_compare', name: '3 Gian hàng', groupBy: 'shop', statusFilter: 'all', metrics: ['valid_orders', 'gmv', 'aov', 'platform_fee', 'fee_rate', 'cancel_return_rate', 'net_revenue'] },
-    { id: 'master_prod', name: 'Sản phẩm chính', groupBy: 'master_product', statusFilter: 'all', metrics: ['valid_orders', 'units', 'gmv', 'aov', 'cancelled_orders', 'returned_orders', 'lost_gmv'] },
+    { id: 'master_prod', name: 'Sản phẩm chính', groupBy: 'master_product', statusFilter: 'all', productFilter: 'all', metrics: ['valid_orders', 'units', 'gmv', 'aov', 'platform_fee', 'fee_rate', 'net_revenue', 'cancel_return_orders', 'cancel_return_rate', 'lost_gmv'] },
+    { id: 'per_product_daily', name: 'Từng SP theo ngày', groupBy: 'day', statusFilter: 'all', autoSelectFirstProduct: true, metrics: ['valid_orders', 'units', 'gmv', 'aov', 'platform_fee', 'net_revenue', 'cancel_return_rate'] },
     { id: 'fees_margin', name: 'Phí sàn & Biên ròng', groupBy: 'day', statusFilter: 'valid', metrics: ['gmv', 'fixed_fee', 'pay_fee', 'service_fee', 'platform_fee', 'fee_rate', 'net_revenue'] }
   ];
 
@@ -117,6 +118,7 @@ window.OmniPages.reports = (function () {
       shops: ['shopee_api', 'shopee_manual', 'tiktok_api'],
       groupBy: 'day',
       statusFilter: 'all',
+      productFilter: 'all',
       metrics: ['valid_orders', 'gmv', 'aov', 'units', 'platform_fee', 'net_revenue'],
       orderCols: ['time', 'shop_name', 'product_summary', 'qty', 'status', 'gmv', 'platform_fee', 'net_revenue'],
       showMetricPicker: false,
@@ -207,10 +209,51 @@ window.OmniPages.reports = (function () {
     return b;
   }
 
+  function extractOrderMasterSlices(o, masterMap) {
+    const items = Array.isArray(o.items) && o.items.length
+      ? o.items
+      : [{ sku_id: o.sku_id, product: o.product || 'Sản phẩm', variant: '', qty: o.qty || 1, gmv: o.gmv || 0 }];
+    const mappedItems = [];
+    for (const it of items) {
+      const matchedSku = Store.findMatchingSku ? Store.findMatchingSku(o.shop_id, it.sku_id, it.product, it.variant) : null;
+      const mid = matchedSku?.master_id ? String(matchedSku.master_id) : '';
+      const master = mid ? masterMap.get(mid) : null;
+      if (!master) continue;
+      mappedItems.push({ it, matchedSku, master });
+    }
+    if (mappedItems.length === 0) return [];
+    const mappedGmvSum = mappedItems.reduce((sum, x) => sum + (Number(x.it.gmv) || 0), 0);
+    const orderGmv = Number(o.gmv) || 0;
+    const orderFixed = Number(o.fixed_fee) || 0;
+    const orderPay = Number(o.pay_fee) || 0;
+    const orderSvc = Number(o.service_fee) || 0;
+    const orderDisc = Number(o.seller_discount ?? o.discount ?? 0) || 0;
+
+    return mappedItems.map(({ it, matchedSku, master }) => {
+      const skuPack = Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1));
+      const pack = skuPack > 1 ? skuPack : (Store.detectPackQty ? Store.detectPackQty(it.product, it.variant) : 1);
+      const eqQty = (Number(it.qty) || 1) * pack;
+      const share = mappedGmvSum > 0 ? (Number(it.gmv) || 0) / mappedGmvSum : (1 / mappedItems.length);
+      return {
+        master,
+        masterId: String(master.id),
+        it,
+        eqQty,
+        gmv: Math.round(orderGmv * share),
+        fixed_fee: Math.round(orderFixed * share),
+        pay_fee: Math.round(orderPay * share),
+        service_fee: Math.round(orderSvc * share),
+        discount: Math.round(orderDisc * share)
+      };
+    });
+  }
+
   function computeReport(c) {
     const startDate = c.startDate <= c.endDate ? c.startDate : c.endDate;
     const endDate = c.startDate <= c.endDate ? c.endDate : c.startDate;
     const shopSet = new Set(c.shops.length ? c.shops : ['shopee_api', 'shopee_manual', 'tiktok_api']);
+    const masterMap = new Map((Store.state.data.masterProducts || []).map(m => [String(m.id), m]));
+    const prodFilterId = c.productFilter && c.productFilter !== 'all' ? String(c.productFilter) : '';
 
     const filteredOrders = (Store.state.data.orders || []).filter(o => {
       if (!shopSet.has(o.shop_id)) return false;
@@ -219,22 +262,40 @@ window.OmniPages.reports = (function () {
     });
 
     if (c.groupBy === 'order') {
-      const rows = filteredOrders.map(o => {
-        const platformFee = (Number(o.fixed_fee) || 0) + (Number(o.pay_fee) || 0) + (Number(o.service_fee) || 0);
-        const gmv = Number(o.gmv) || 0;
-        const discount = Number(o.seller_discount ?? o.discount ?? 0) || 0;
-        const items = Array.isArray(o.items) && o.items.length ? o.items : [{ product: o.product || '-', variant: '', qty: o.qty || 1 }];
-        const prodSummary = items.map(it => `${it.product || '-'}${it.variant ? ` (${it.variant})` : ''} ×${it.qty || 1}`).join('; ');
+      const rows = [];
+      for (const o of filteredOrders) {
         const isLost = o.status === 'Đã hủy' || o.status === 'Hoàn trả' || o.status === 'Chưa thanh toán';
-        return {
-          key: o.order_id, label: o.order_id, time: o.time || '',
-          shop_name: Store.SHOPS[o.shop_id]?.name || o.shop_id,
-          customer: o.customer || '-', product_summary: prodSummary,
-          qty: Number(o.qty) || items.reduce((s, it) => s + (Number(it.qty) || 1), 0),
-          status: o.status || '-', gmv, platform_fee: platformFee, discount,
-          net_revenue: isLost ? 0 : (gmv - platformFee), source: o.source || '-', cancel_reason: o.cancel_reason || '-'
-        };
-      });
+        if (prodFilterId) {
+          const slices = extractOrderMasterSlices(o, masterMap).filter(x => x.masterId === prodFilterId);
+          if (slices.length === 0) continue;
+          const gmv = slices.reduce((sum, x) => sum + x.gmv, 0);
+          const platformFee = slices.reduce((sum, x) => sum + x.fixed_fee + x.pay_fee + x.service_fee, 0);
+          const discount = slices.reduce((sum, x) => sum + x.discount, 0);
+          const eqQty = slices.reduce((sum, x) => sum + x.eqQty, 0);
+          const prodSummary = slices.map(x => `${x.it.product || '-'}${x.it.variant ? ` (${x.it.variant})` : ''} ×${x.it.qty || 1}`).join('; ');
+          rows.push({
+            key: o.order_id, label: o.order_id, time: o.time || '',
+            shop_name: Store.SHOPS[o.shop_id]?.name || o.shop_id,
+            customer: o.customer || '-', product_summary: prodSummary,
+            qty: eqQty, status: o.status || '-', gmv, platform_fee: platformFee, discount,
+            net_revenue: isLost ? 0 : (gmv - platformFee), source: o.source || '-', cancel_reason: o.cancel_reason || '-'
+          });
+        } else {
+          const platformFee = (Number(o.fixed_fee) || 0) + (Number(o.pay_fee) || 0) + (Number(o.service_fee) || 0);
+          const gmv = Number(o.gmv) || 0;
+          const discount = Number(o.seller_discount ?? o.discount ?? 0) || 0;
+          const items = Array.isArray(o.items) && o.items.length ? o.items : [{ product: o.product || '-', variant: '', qty: o.qty || 1 }];
+          const prodSummary = items.map(it => `${it.product || '-'}${it.variant ? ` (${it.variant})` : ''} ×${it.qty || 1}`).join('; ');
+          rows.push({
+            key: o.order_id, label: o.order_id, time: o.time || '',
+            shop_name: Store.SHOPS[o.shop_id]?.name || o.shop_id,
+            customer: o.customer || '-', product_summary: prodSummary,
+            qty: Number(o.qty) || items.reduce((sum, it) => sum + (Number(it.qty) || 1), 0),
+            status: o.status || '-', gmv, platform_fee: platformFee, discount,
+            net_revenue: isLost ? 0 : (gmv - platformFee), source: o.source || '-', cancel_reason: o.cancel_reason || '-'
+          });
+        }
+      }
       const totals = {
         count: rows.length,
         qty: rows.reduce((s, r) => s + r.qty, 0),
@@ -252,7 +313,6 @@ window.OmniPages.reports = (function () {
     };
 
     if (c.groupBy === 'master_product') {
-      const masterMap = new Map((Store.state.data.masterProducts || []).map(m => [String(m.id), m]));
       for (const o of filteredOrders) {
         if (o.status === 'Chưa thanh toán') continue;
         const isCancelled = o.status === 'Đã hủy';
@@ -260,35 +320,16 @@ window.OmniPages.reports = (function () {
         const isValid = !isCancelled && !isReturned;
         const isCompleted = o.status === 'Hoàn thành';
 
-        const items = Array.isArray(o.items) && o.items.length
-          ? o.items
-          : [{ sku_id: o.sku_id, product: o.product || 'Sản phẩm', variant: '', qty: o.qty || 1, gmv: o.gmv || 0 }];
+        const slices = extractOrderMasterSlices(o, masterMap)
+          .filter(x => !prodFilterId || x.masterId === prodFilterId);
+        if (slices.length === 0) continue;
 
-        // Chỉ tính các dòng đã gắn Sản phẩm chính (tự ẩn hàng tặng & sản phẩm chưa gắn, đồng thời dồn đủ 100% GMV đơn về SP chính)
-        const mappedItems = [];
-        for (const it of items) {
-          const matchedSku = Store.findMatchingSku ? Store.findMatchingSku(o.shop_id, it.sku_id, it.product, it.variant) : null;
-          const mid = matchedSku?.master_id ? String(matchedSku.master_id) : '';
-          const master = mid ? masterMap.get(mid) : null;
-          if (!master) continue;
-          mappedItems.push({ it, matchedSku, master });
-        }
-        if (mappedItems.length === 0) continue;
-
-        const mappedGmvSum = mappedItems.reduce((s, x) => s + (Number(x.it.gmv) || 0), 0);
-        const orderGmv = Number(o.gmv) || 0;
         const seenMasters = new Set();
-
-        for (const { it, matchedSku, master } of mappedItems) {
-          const bKey = `M_${master.id}`;
-          const bLabel = `${master.code ? `[${master.code}] ` : ''}${master.name}`;
+        for (const sl of slices) {
+          const bKey = `M_${sl.masterId}`;
+          const bLabel = `${sl.master.code ? `[${sl.master.code}] ` : ''}${sl.master.name}`;
           const b = getBucket(bKey, bLabel);
-
-          const skuPack = Math.max(1, Math.round(Number(matchedSku.pack_qty) || 1));
-          const pack = skuPack > 1 ? skuPack : (Store.detectPackQty ? Store.detectPackQty(it.product, it.variant) : 1);
-          const eqQty = (Number(it.qty) || 1) * pack;
-          const share = mappedGmvSum > 0 ? (Number(it.gmv) || 0) / mappedGmvSum : (1 / mappedItems.length);
-          const lineGmv = Math.round(orderGmv * share);
+          b.master_id = sl.masterId;
 
           if (!seenMasters.has(bKey)) {
             seenMasters.add(bKey);
@@ -299,13 +340,13 @@ window.OmniPages.reports = (function () {
           }
 
           if (isValid) {
-            b.gmv += lineGmv; b.units += eqQty;
-            b.fixed_fee += Math.round((Number(o.fixed_fee) || 0) * share);
-            b.pay_fee += Math.round((Number(o.pay_fee) || 0) * share);
-            b.service_fee += Math.round((Number(o.service_fee) || 0) * share);
-            b.discount += Math.round((Number(o.seller_discount ?? o.discount ?? 0) || 0) * share);
+            b.gmv += sl.gmv; b.units += sl.eqQty;
+            b.fixed_fee += sl.fixed_fee;
+            b.pay_fee += sl.pay_fee;
+            b.service_fee += sl.service_fee;
+            b.discount += sl.discount;
           } else {
-            b.lost_gmv += lineGmv;
+            b.lost_gmv += sl.gmv;
           }
         }
       }
@@ -319,10 +360,32 @@ window.OmniPages.reports = (function () {
         else if (c.groupBy === 'shop') { key = o.shop_id; label = Store.SHOPS[o.shop_id]?.name || o.shop_id; }
         else if (c.groupBy === 'status') { key = o.status || 'Khác'; label = key; }
 
-        const b = getBucket(key, label);
         const isCancelled = o.status === 'Đã hủy';
         const isReturned = o.status === 'Hoàn trả';
         const isValid = !isCancelled && !isReturned && o.status !== 'Chưa thanh toán';
+
+        if (prodFilterId) {
+          const slices = extractOrderMasterSlices(o, masterMap).filter(x => x.masterId === prodFilterId);
+          if (slices.length === 0) continue;
+          const b = getBucket(key, label);
+          const gmv = slices.reduce((sum, x) => sum + x.gmv, 0);
+          const eqQty = slices.reduce((sum, x) => sum + x.eqQty, 0);
+          b.total_orders += 1;
+          if (isCancelled) { b.cancelled_orders += 1; b.lost_gmv += gmv; }
+          else if (isReturned) { b.returned_orders += 1; b.lost_gmv += gmv; }
+          else if (isValid) {
+            b.valid_orders += 1;
+            if (o.status === 'Hoàn thành') b.completed_orders += 1;
+            b.gmv += gmv; b.units += eqQty;
+            b.fixed_fee += slices.reduce((sum, x) => sum + x.fixed_fee, 0);
+            b.pay_fee += slices.reduce((sum, x) => sum + x.pay_fee, 0);
+            b.service_fee += slices.reduce((sum, x) => sum + x.service_fee, 0);
+            b.discount += slices.reduce((sum, x) => sum + x.discount, 0);
+          }
+          continue;
+        }
+
+        const b = getBucket(key, label);
         const gmv = Number(o.gmv) || 0;
 
         b.total_orders += 1;
@@ -338,7 +401,7 @@ window.OmniPages.reports = (function () {
           b.discount += Number(o.seller_discount ?? o.discount ?? 0) || 0;
         }
       }
-      if (['day', 'week', 'month', 'shop'].includes(c.groupBy)) {
+      if (!prodFilterId && ['day', 'week', 'month', 'shop'].includes(c.groupBy)) {
         for (const a of buildAdMap(startDate, endDate, shopSet)) {
           if (a.ad_spend === 0 && a.ad_revenue === 0) continue;
           let key = a.date, label = fmtDateVN(a.date);
@@ -396,10 +459,14 @@ window.OmniPages.reports = (function () {
       ? [{ id: 'label', label: 'Mã đơn hàng', fmt: 'text' }, ...ORDER_COLUMNS.filter(col => c.orderCols.includes(col.id))]
       : [{ id: 'label', label: GROUP_OPTIONS.find(g => g.id === c.groupBy)?.label || 'Nhóm', fmt: 'text' }, ...AGG_METRICS.filter(m => c.metrics.includes(m.id))];
 
-    const title = `Bao_cao_${c.groupBy}_${c.startDate}_${c.endDate}`;
+    const selProd = (c.productFilter && c.productFilter !== 'all')
+      ? (Store.state.data.masterProducts || []).find(m => String(m.id) === String(c.productFilter))
+      : null;
+    const prodTag = selProd ? `_${(selProd.code || selProd.name).replace(/[^a-zA-Z0-9_-]+/g, '')}` : '';
+    const title = `Bao_cao_${c.groupBy}${prodTag}_${c.startDate}_${c.endDate}`;
     const aoa = [
       ['BÁO CÁO — FYTO ECOM'],
-      [`Kỳ: ${fmtDateVN(c.startDate)} – ${fmtDateVN(c.endDate)}`],
+      [`Kỳ: ${fmtDateVN(c.startDate)} – ${fmtDateVN(c.endDate)}${selProd ? ` · Sản phẩm: ${selProd.code ? `[${selProd.code}] ` : ''}${selProd.name}` : ''}`],
       [],
       cols.map(col => col.label)
     ];
@@ -591,6 +658,11 @@ window.OmniPages.reports = (function () {
             ${STATUS_FILTERS.map(s => `<option value="${s.id}" ${c.statusFilter === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
           </select>
 
+          <select id="rep-product-filter" class="px-2.5 py-1.5 rounded-lg border ${c.productFilter && c.productFilter !== 'all' ? 'border-brand-400 bg-brand-50 text-brand-700 font-semibold' : 'border-slate-200 bg-white font-medium text-slate-700'} max-w-[210px]">
+            <option value="all" ${!c.productFilter || c.productFilter === 'all' ? 'selected' : ''}>Tất cả sản phẩm</option>
+            ${(Store.state.data.masterProducts || []).map(m => `<option value="${esc(m.id)}" ${String(c.productFilter) === String(m.id) ? 'selected' : ''}>${esc(m.code ? `[${m.code}] ${m.name}` : m.name)}</option>`).join('')}
+          </select>
+
           <div class="flex items-center gap-1">
             ${SHOP_LIST.map(s => {
               const on = c.shops.includes(s.id);
@@ -674,7 +746,7 @@ window.OmniPages.reports = (function () {
             <tbody class="divide-y divide-slate-100">
               ${pagedRows.length === 0 ? `<tr><td colspan="${activeCols.length + 1}" class="px-4 py-8 text-center text-slate-400">Không có dữ liệu trong khoảng ${fmtDateVN(c.startDate)} – ${fmtDateVN(c.endDate)}.</td></tr>` : pagedRows.map(r => `
                 <tr class="hover:bg-slate-50/80">
-                  <td class="px-4 py-2 font-semibold text-slate-800 whitespace-nowrap max-w-xs truncate" title="${esc(r.label)}">${esc(r.label)}</td>
+                  <td class="px-4 py-2 font-semibold text-slate-800 whitespace-nowrap max-w-xs truncate" title="${esc(r.label)}">${c.groupBy === 'master_product' && r.master_id ? `<button type="button" data-drill-master="${esc(r.master_id)}" class="text-left text-brand-700 hover:underline font-semibold inline-flex items-center gap-1" title="Xem chi tiết theo ngày của sản phẩm này">${esc(r.label)}</button>` : esc(r.label)}</td>
                   ${activeCols.map(col => `<td class="px-3.5 py-2 ${['vnd', 'int', 'pct', 'dec'].includes(col.fmt) ? 'text-right tabular-nums' : 'text-left'} ${col.id === 'product_summary' ? 'max-w-xs truncate' : 'whitespace-nowrap'}" title="${col.fmt === 'text' ? esc(r[col.id]) : ''}">${formatCell(r[col.id], col.fmt)}</td>`).join('')}
                 </tr>
               `).join('')}
@@ -709,6 +781,14 @@ window.OmniPages.reports = (function () {
         const p = BUILTIN_PRESETS.find(x => x.id === btn.dataset.presetId);
         if (!p) return;
         c.activePreset = p.id; c.groupBy = p.groupBy; c.statusFilter = p.statusFilter || 'all';
+        if (p.autoSelectFirstProduct) {
+          const masters = Store.state.data.masterProducts || [];
+          if ((!c.productFilter || c.productFilter === 'all') && masters.length > 0) {
+            c.productFilter = String(masters[0].id);
+          }
+        } else if (p.productFilter !== undefined) {
+          c.productFilter = p.productFilter;
+        }
         if (p.metrics) c.metrics = [...p.metrics];
         if (p.orderCols) c.orderCols = [...p.orderCols];
         c.sortKey = p.groupBy === 'order' ? 'time' : (['day', 'week', 'month'].includes(p.groupBy) ? 'key' : (c.metrics[0] || 'gmv'));
@@ -722,7 +802,7 @@ window.OmniPages.reports = (function () {
         const idx = Number(btn.dataset.loadSaved);
         const tpl = savedTemplates[idx];
         if (!tpl) return;
-        c.activePreset = `saved_${idx}`; c.groupBy = tpl.groupBy || 'day'; c.statusFilter = tpl.statusFilter || 'all';
+        c.activePreset = `saved_${idx}`; c.groupBy = tpl.groupBy || 'day'; c.statusFilter = tpl.statusFilter || 'all'; c.productFilter = tpl.productFilter || 'all';
         if (Array.isArray(tpl.shops) && tpl.shops.length) c.shops = [...tpl.shops];
         if (Array.isArray(tpl.metrics) && tpl.metrics.length) c.metrics = [...tpl.metrics];
         if (Array.isArray(tpl.orderCols) && tpl.orderCols.length) c.orderCols = [...tpl.orderCols];
@@ -768,6 +848,28 @@ window.OmniPages.reports = (function () {
       c.sortDir = 'desc'; c.page = 1; window.OmniApp.renderCurrentPage();
     });
     root.querySelector('#rep-status-filter')?.addEventListener('change', (e) => { c.statusFilter = e.target.value; c.activePreset = ''; c.page = 1; window.OmniApp.renderCurrentPage(); });
+    root.querySelector('#rep-product-filter')?.addEventListener('change', (e) => {
+      c.productFilter = e.target.value || 'all';
+      if (c.productFilter !== 'all' && c.groupBy === 'master_product') {
+        c.groupBy = 'day';
+        c.sortKey = 'key';
+        c.sortDir = 'desc';
+      }
+      c.activePreset = '';
+      c.page = 1;
+      window.OmniApp.renderCurrentPage();
+    });
+    root.querySelectorAll('button[data-drill-master]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        c.productFilter = btn.dataset.drillMaster;
+        c.groupBy = 'day';
+        c.activePreset = 'per_product_daily';
+        c.sortKey = 'key';
+        c.sortDir = 'desc';
+        c.page = 1;
+        window.OmniApp.renderCurrentPage();
+      });
+    });
 
     root.querySelectorAll('button[data-toggle-shop]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -832,7 +934,7 @@ window.OmniPages.reports = (function () {
       const name = window.prompt('Đặt tên mẫu báo cáo:');
       if (!name || !name.trim()) return;
       const list = loadSavedTemplates();
-      list.push({ name: name.trim(), groupBy: c.groupBy, statusFilter: c.statusFilter, shops: [...c.shops], metrics: [...c.metrics], orderCols: [...c.orderCols] });
+      list.push({ name: name.trim(), groupBy: c.groupBy, statusFilter: c.statusFilter, productFilter: c.productFilter || 'all', shops: [...c.shops], metrics: [...c.metrics], orderCols: [...c.orderCols] });
       saveTemplates(list);
       c.activePreset = `saved_${list.length - 1}`;
       Store.showToast(`Đã lưu mẫu "${name.trim()}"`);
