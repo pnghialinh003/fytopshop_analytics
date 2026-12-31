@@ -20,3 +20,49 @@ Hệ thống quản trị 3 gian hàng (**Shopee Thường**, **Shopee Mall**, *
 2. Render tự nhận cấu hình từ file `render.yaml` (`npm install` / `npm start` / health check `/api/v1/health`).
 3. Điền 2 biến môi trường **`SUPABASE_URL`** và **`SUPABASE_SERVICE_ROLE_KEY`** rồi bấm **Deploy**.
 4. Khi trạng thái chuyển sang **Live**, mở đường link HTTPS của bạn — mọi file Excel bạn nạp và mọi thay đổi sản phẩm chính/tồn kho sẽ tự động lưu thẳng vào Supabase, không bao giờ bị mất dữ liệu.
+
+## Muốn sửa gì thì mở file nào
+
+Mỗi file có một dòng mô tả bằng tiếng Việt ở đầu. Mỗi thư mục có `index.js` là "cửa vào": liệt kê các phần bên trong.
+
+### Giao diện (`public/`)
+
+| Muốn sửa | Mở file |
+|---|---|
+| Tên, màu gian hàng | `public/js/config.js` (một số trang còn ghi tên gian hàng riêng, tìm thêm chữ "Shopee Mall") |
+| Tên / thứ tự mục menu bên trái | `public/js/layout/menuConfig.js` |
+| Bộ lọc mặc định khi mở web | `public/js/store/state.js` |
+| Công thức chỉ số (GMV, AOV, CVR, ROAS...) và đơn nào được tính | `public/js/store/metrics.js` |
+| Cách ghép đơn với SKU, nhận diện combo, quà tặng | `public/js/store/skuMatching.js` |
+| Cách tính tồn kho, số đã bán | `public/js/store/stock.js` |
+| Cách hiển thị tiền, phần trăm | `public/js/store/format.js` |
+| Bộ lọc thời gian và loại đơn | `public/js/layout/timeFilter.js` |
+| Cửa sổ Kết Nối / Tài Khoản | `public/js/layout/connectionsModal.js`, `usersModal.js` |
+| Đọc file Excel tải lên | `public/js/importers/` (mỗi loại file một file mã) |
+| Trang Tổng quan / Khách hàng | `public/js/pages/overview.js`, `customers.js` |
+| Trang Đơn hàng | `public/js/pages/orders/` (mỗi tab một file) |
+| Trang Phân tích bán hàng | `public/js/pages/analytics/` |
+| Trang Phân tích sản phẩm | `public/js/pages/productAnalytics/` |
+| Trang Quảng cáo & KOC | `public/js/pages/marketing/` |
+| Trang Sản phẩm | `public/js/pages/products/` |
+| Trang Báo cáo: chỉ số, cột, mẫu có sẵn | `public/js/pages/reports/options.js` |
+| Trang đăng nhập | `public/login.html` |
+
+### Máy chủ (`src/`)
+
+| Muốn sửa | Mở file |
+|---|---|
+| Ai được xem / được sửa gì | `src/middleware/accessControl.js` |
+| Tần suất tự đồng bộ | `src/jobs/autoSync.js` |
+| Các đường dẫn API | `src/routes/` |
+| Kéo dữ liệu Shopee | `src/services/shopee/` |
+| Kéo dữ liệu TikTok Shop | `src/services/tiktokShop/` |
+| Kéo dữ liệu quảng cáo TikTok | `src/services/tiktokAds/` |
+| File Excel xuất cho MISA / đơn hàng gốc | `src/services/misaExporter.js`, `orderExporter.js` |
+| Đọc / ghi Supabase | `src/storage/` |
+
+### Thêm một trang mới
+
+1. Tạo file trong `public/js/pages/`, xem `overview.js` làm mẫu.
+2. Thêm trang vào `public/js/pages/index.js`.
+3. Thêm mục menu cùng tên `id` vào `public/js/layout/menuConfig.js`.
