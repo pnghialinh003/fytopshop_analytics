@@ -5,7 +5,8 @@
 const auth = require('../services/auth');
 
 module.exports = function accessControl(req, res, next) {
-  const reqPath = req.path || '';
+  // Express không phân biệt hoa/thường và dấu / cuối, nên phải chuẩn hóa trước khi so sánh
+  const reqPath = String(req.path || '').toLowerCase().replace(/\/+$/, '') || '/';
   if (
     reqPath === '/api/v1/health' ||
     reqPath === '/api/v1/cron/sync' ||
@@ -27,6 +28,9 @@ module.exports = function accessControl(req, res, next) {
     reqPath.startsWith('/api/v1/manual/') ||
     reqPath.startsWith('/api/v1/orders') ||
     reqPath.startsWith('/api/v1/skus/') ||
+    reqPath.startsWith('/api/v1/master-products/') ||
+    reqPath.startsWith('/api/v1/marketing-logs/') ||
+    reqPath === '/api/v1/export/orders' || // có tên, SĐT, địa chỉ khách
     reqPath.startsWith('/api/v1/users');
 
   if (isAdminOnly) {

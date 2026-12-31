@@ -29,7 +29,7 @@ export const productAnalyticsTable = {
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
-            <input id="pa-search" type="text" value="${Store.state.filters.paSearch || ''}" placeholder="Tìm mã hoặc tên Sản phẩm chính..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-64" />
+            <input id="pa-search" type="text" value="${Store.esc(Store.state.filters.paSearch || '')}" placeholder="Tìm mã hoặc tên Sản phẩm chính..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-64" />
             <select id="pa-sort" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 font-medium text-slate-700">
               <option value="qty" ${sortBy === 'qty' ? 'selected' : ''}>Sắp xếp: Số lượng bán nhiều nhất</option>
               <option value="gmv" ${sortBy === 'gmv' ? 'selected' : ''}>Sắp xếp: Doanh số GMV cao nhất</option>
@@ -73,8 +73,8 @@ export const productAnalyticsTable = {
                   <tr class="hover:bg-slate-50">
                     <td class="py-3 px-4 font-bold text-slate-400">${rank}</td>
                     <td class="py-3 px-4 text-slate-900 font-medium max-w-xs">
-                      <div class="line-clamp-2">${p.name}</div>
-                      <span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono mt-0.5">${p.code}</span>
+                      <div class="line-clamp-2">${Store.esc(p.name)}</div>
+                      <span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono mt-0.5">${Store.esc(p.code)}</span>
                     </td>
                     <td class="py-3 px-4 whitespace-nowrap space-x-1">${shopBadges}</td>
                     <td class="py-3 px-4 text-right whitespace-nowrap text-slate-700">${p.orders.toLocaleString('vi-VN')}</td>

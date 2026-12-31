@@ -12,8 +12,13 @@ async function syncDailyMetrics(days = 7, shopSlot = 'shopee_api', options = {})
   const marketingLogs = await syncAdsPerformance(shopSlot, days, options).catch(() => []);
   const payload = { orders, records, marketingLogs };
   let productsCount = 0;
+  let productsError = '';
   if (includeProducts) {
-    const skus = await syncProducts(shopSlot).catch(() => []);
+    const skus = await syncProducts(shopSlot).catch((err) => {
+      console.error('[Kéo sản phẩm]', err.message);
+      productsError = err.message;
+      return [];
+    });
     if (skus.length > 0) {
       payload.skus = skus;
       productsCount = skus.length;
@@ -24,6 +29,7 @@ async function syncDailyMetrics(days = 7, shopSlot = 'shopee_api', options = {})
     ordersCount: orders.length,
     daysCount: records.length,
     productsCount,
+    ...(productsError ? { productsError } : {}),
     adsCount: marketingLogs.length
   };
 }

@@ -21,6 +21,7 @@ export const productsCatalog = {
     });
 
     const win = Store.getActiveTimeWindow();
+    const readOnly = Store.isViewer() ? 'disabled' : '';
     const enriched = filtered.map(s => ({ sku: s, ...Store.getProductStockStats(s, win) }));
     const totalPages = Math.max(1, Math.ceil(enriched.length / PAGE_SIZE));
     const page = Math.min(Store.state.pagination.products, totalPages);
@@ -30,7 +31,7 @@ export const productsCatalog = {
     container.innerHTML = `
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-          <input id="prod-search" type="text" value="${Store.state.filters.productSearch}" placeholder="Tìm ID SP, Model ID, tên hoặc phân loại..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-72" />
+          <input id="prod-search" type="text" value="${Store.esc(Store.state.filters.productSearch)}" placeholder="Tìm ID SP, Model ID, tên hoặc phân loại..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-72" />
           <div class="flex items-center gap-2">
             <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer transition">
               <i data-lucide="upload" class="w-3.5 h-3.5"></i> Nạp Excel SP
@@ -59,24 +60,24 @@ export const productsCatalog = {
                 const meta = Store.SHOPS[s.shop_id] || Store.SHOPS.shopee_manual;
                 const pack = Math.max(1, Math.round(Number(s.pack_qty) || 1));
                 const prodIdDisp = s.product_id || s.sku_id;
-                const varBadge = s.variant ? `<span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium ml-1">${s.variant}</span>` : '';
-                const masterOpts = `<option value="">— Chưa gắn —</option>` + masters.map(m => `<option value="${m.id}" ${s.master_id === m.id ? 'selected' : ''}>${m.name}</option>`).join('');
+                const varBadge = s.variant ? `<span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium ml-1">${Store.esc(s.variant)}</span>` : '';
+                const masterOpts = `<option value="">— Chưa gắn —</option>` + masters.map(m => `<option value="${Store.esc(m.id)}" ${s.master_id === m.id ? 'selected' : ''}>${Store.esc(m.name)}</option>`).join('');
                 return `
                   <tr class="hover:bg-slate-50">
                     <td class="py-2.5 px-4 text-slate-800 max-w-xs">
-                      <div class="font-medium line-clamp-2">${s.name}</div>
-                      <div class="text-[10px] text-slate-400 font-mono mt-0.5">${prodIdDisp}${varBadge}</div>
+                      <div class="font-medium line-clamp-2">${Store.esc(s.name)}</div>
+                      <div class="text-[10px] text-slate-400 font-mono mt-0.5">${Store.esc(prodIdDisp)}${varBadge}</div>
                     </td>
                     <td class="py-2.5 px-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeText}">${meta.name}</span></td>
                     <td class="py-2.5 px-3 whitespace-nowrap">
-                      <select data-link-master="${origIdx}" class="text-xs border ${s.master_id ? 'border-emerald-300 bg-emerald-50/40 text-slate-800' : 'border-slate-200 bg-slate-50 text-slate-500'} rounded-lg px-2 py-1 max-w-[190px] focus:outline-none focus:ring-2 focus:ring-brand-500">
+                      <select data-link-master="${origIdx}" ${readOnly} class="text-xs border ${s.master_id ? 'border-emerald-300 bg-emerald-50/40 text-slate-800' : 'border-slate-200 bg-slate-50 text-slate-500'} rounded-lg px-2 py-1 max-w-[190px] focus:outline-none focus:ring-2 focus:ring-brand-500">
                         ${masterOpts}
                       </select>
                     </td>
                     <td class="py-2.5 px-3 text-center whitespace-nowrap">
                       <div class="inline-flex items-center gap-1">
                         <span class="text-xs text-slate-400">×</span>
-                        <input type="number" min="1" max="99" step="1" data-pack-idx="${origIdx}" value="${pack}" class="w-14 text-center text-xs font-bold border ${pack > 1 ? 'border-orange-300 bg-orange-50 text-orange-700' : 'border-slate-200 bg-slate-50 text-slate-700'} rounded-lg px-1.5 py-1 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                        <input type="number" min="1" max="99" step="1" data-pack-idx="${origIdx}" ${readOnly} value="${pack}" class="w-14 text-center text-xs font-bold border ${pack > 1 ? 'border-orange-300 bg-orange-50 text-orange-700' : 'border-slate-200 bg-slate-50 text-slate-700'} rounded-lg px-1.5 py-1 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500" />
                       </div>
                     </td>
                     <td class="py-2.5 px-3 text-right whitespace-nowrap text-xs font-medium text-slate-600">${sold > 0 ? `${sold}${pack > 1 ? ` · =${sold * pack}` : ''}` : '0'}</td>
@@ -146,6 +147,7 @@ export const productsCatalog = {
 
     const tbody = document.getElementById('prod-tbody');
     tbody.addEventListener('change', (e) => {
+      if (Store.isViewer()) return;
       const sel = e.target.closest('select[data-link-master]');
       if (sel) {
         const idx = Number(sel.dataset.linkMaster);
@@ -171,15 +173,19 @@ export const productsCatalog = {
       }
     });
 
-    tbody.addEventListener('click', (e) => {
+    tbody.addEventListener('click', async (e) => {
       const ed = e.target.closest('button[data-edit]');
       if (ed) return this.openCrudModal(Number(ed.dataset.edit));
       const dl = e.target.closest('button[data-del]');
       if (dl) {
         const idx = Number(dl.dataset.del);
-        const removed = Store.state.data.skus.splice(idx, 1)[0];
+        const target = Store.state.data.skus[idx];
+        if (!target) return;
+        if (!window.confirm(`Xóa mã sàn "${target.name}" (${target.sku_id})? Nếu sản phẩm vẫn đang bán trên sàn, lần "Kéo SP" sau sẽ thêm lại.`)) return;
+        if (!(await Store.deleteOnServer('skus', target.sku_id))) return;
+        Store.state.data.skus = Store.state.data.skus.filter(s => s.sku_id !== target.sku_id);
         Store.saveData(Store.state.data);
-        Store.showToast(`Đã xóa sản phẩm ${removed?.sku_id || ''}`, 'info');
+        Store.showToast(`Đã xóa sản phẩm ${target.sku_id}`, 'info');
         this.renderCatalog(container);
       }
     });
@@ -205,21 +211,21 @@ export const productsCatalog = {
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">ID Sản phẩm *</label>
-              <input type="text" id="mp-id" required value="${item.product_id || item.sku_id || ''}" placeholder="VD: 45809231315" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2" />
+              <input type="text" id="mp-id" required value="${Store.esc(item.product_id || item.sku_id || '')}" placeholder="VD: 45809231315" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2" />
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Model ID</label>
-              <input type="text" id="mp-model" value="${item.model_id || ''}" placeholder="VD: 400615697965" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2" />
+              <input type="text" id="mp-model" value="${Store.esc(item.model_id || '')}" placeholder="VD: 400615697965" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2" />
             </div>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">Tên Sản phẩm *</label>
-            <input type="text" id="mp-name" required value="${item.name || ''}" placeholder="Nhập tên sản phẩm..." class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2" />
+            <input type="text" id="mp-name" required value="${Store.esc(item.name || '')}" placeholder="Nhập tên sản phẩm..." class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Phân loại hàng</label>
-              <input type="text" id="mp-variant" value="${item.variant || ''}" placeholder="VD: 1 Hộp / Combo3" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2" />
+              <input type="text" id="mp-variant" value="${Store.esc(item.variant || '')}" placeholder="VD: 1 Hộp / Combo3" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2" />
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Giá bán</label>
@@ -231,7 +237,7 @@ export const productsCatalog = {
               <label class="block text-xs font-semibold text-slate-700 mb-1">Thuộc Sản phẩm chính</label>
               <select id="mp-master" class="w-full text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">
                 <option value="">— Chưa gắn —</option>
-                ${masters.map(m => `<option value="${m.id}" ${item.master_id === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}
+                ${masters.map(m => `<option value="${Store.esc(m.id)}" ${item.master_id === m.id ? 'selected' : ''}>${Store.esc(m.name)}</option>`).join('')}
               </select>
             </div>
             <div>
@@ -255,7 +261,7 @@ export const productsCatalog = {
       </div>
     `);
 
-    document.getElementById('modal-prod-form').addEventListener('submit', (e) => {
+    document.getElementById('modal-prod-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const pid = document.getElementById('mp-id').value.trim();
       const mid = document.getElementById('mp-model').value.trim();
@@ -273,7 +279,9 @@ export const productsCatalog = {
         note: item.note || '',
         sold: 0
       };
-      if (isEdit) Store.state.data.skus[editIdx] = rec;
+      // Đổi mã sản phẩm: phải xóa mã cũ, nếu không sẽ thành hai sản phẩm
+      if (isEdit && String(item.sku_id) !== rec.sku_id && !(await Store.deleteOnServer('skus', item.sku_id))) return;
+      if (isEdit) Store.state.data.skus = Store.state.data.skus.map(s => (s.sku_id === item.sku_id ? rec : s));
       else Store.state.data.skus.unshift(rec);
       Store.saveData(Store.state.data);
       window.OmniApp.closeModal();

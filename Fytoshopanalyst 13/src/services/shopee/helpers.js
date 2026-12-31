@@ -72,9 +72,30 @@ function detectPackQty(name, variant) {
   return 1;
 }
 
+/**
+ * Khi Shopee không trả phí của một đơn: lấy lại phí, GMV và giảm giá đã lưu từ lần trước.
+ * Trả về null nếu đơn chưa từng được lưu. Tiền từng món trong items được chia lại theo GMV đã lưu.
+ */
+function keepKnownFees(prevOrder, items, itemsGmv) {
+  if (!prevOrder) return null;
+  const savedGmv = Number(prevOrder.gmv) || 0;
+  const orderGmv = savedGmv > 0 ? savedGmv : itemsGmv;
+  if (itemsGmv > 0 && Math.abs(orderGmv - itemsGmv) > 1) {
+    items.forEach(it => { it.gmv = Math.round(it.gmv * orderGmv / itemsGmv); });
+  }
+  return {
+    fixedFee: Number(prevOrder.fixed_fee) || 0,
+    serviceFee: Number(prevOrder.service_fee) || 0,
+    payFee: Number(prevOrder.pay_fee) || 0,
+    sellerDiscount: Number(prevOrder.seller_discount ?? prevOrder.discount) || 0,
+    orderGmv
+  };
+}
+
 module.exports = {
   toVnDateTime,
   parseVnDateRangeSec,
   mapShopeeStatus,
-  detectPackQty
+  detectPackQty,
+  keepKnownFees
 };

@@ -51,7 +51,7 @@ function createEmptyBucket(key, label) {
   return {
     key, label, total_orders: 0, valid_orders: 0, completed_orders: 0,
     cancelled_orders: 0, returned_orders: 0, cancel_return_orders: 0,
-    gmv: 0, lost_gmv: 0, units: 0, fixed_fee: 0, pay_fee: 0, service_fee: 0,
+    gmv: 0, lost_gmv: 0, units: 0, fixed_fee: 0, pay_fee: 0, service_fee: 0, aff_fee: 0,
     platform_fee: 0, discount: 0, ad_spend: 0, ad_revenue: 0, net_revenue: 0,
     aov: 0, cancel_rate: 0, return_rate: 0, cancel_return_rate: 0, fee_rate: 0, roas: 0
   };
@@ -59,7 +59,7 @@ function createEmptyBucket(key, label) {
 
 function finalizeBucket(b) {
   b.cancel_return_orders = b.cancelled_orders + b.returned_orders;
-  b.platform_fee = b.fixed_fee + b.pay_fee + b.service_fee;
+  b.platform_fee = b.fixed_fee + b.pay_fee + b.service_fee + b.aff_fee;
   b.net_revenue = b.gmv - b.platform_fee - b.ad_spend;
   b.aov = b.valid_orders > 0 ? Math.round(b.gmv / b.valid_orders) : 0;
   const denom = b.total_orders > 0 ? b.total_orders : (b.valid_orders + b.cancel_return_orders);
@@ -89,6 +89,7 @@ function extractOrderMasterSlices(o, masterMap) {
   const orderFixed = Number(o.fixed_fee) || 0;
   const orderPay = Number(o.pay_fee) || 0;
   const orderSvc = Number(o.service_fee) || 0;
+  const orderAff = Number(o.aff_fee) || 0;
   const orderDisc = Number(o.seller_discount ?? o.discount ?? 0) || 0;
 
   return mappedItems.map(({ it, matchedSku, master }) => {
@@ -105,6 +106,7 @@ function extractOrderMasterSlices(o, masterMap) {
       fixed_fee: Math.round(orderFixed * share),
       pay_fee: Math.round(orderPay * share),
       service_fee: Math.round(orderSvc * share),
+      aff_fee: Math.round(orderAff * share),
       discount: Math.round(orderDisc * share)
     };
   });
@@ -131,7 +133,7 @@ export function computeReport(c) {
         const slices = extractOrderMasterSlices(o, masterMap).filter(x => x.masterId === prodFilterId);
         if (slices.length === 0) continue;
         const gmv = slices.reduce((sum, x) => sum + x.gmv, 0);
-        const platformFee = slices.reduce((sum, x) => sum + x.fixed_fee + x.pay_fee + x.service_fee, 0);
+        const platformFee = slices.reduce((sum, x) => sum + x.fixed_fee + x.pay_fee + x.service_fee + x.aff_fee, 0);
         const discount = slices.reduce((sum, x) => sum + x.discount, 0);
         const eqQty = slices.reduce((sum, x) => sum + x.eqQty, 0);
         const prodSummary = slices.map(x => `${x.it.product || '-'}${x.it.variant ? ` (${x.it.variant})` : ''} ×${x.it.qty || 1}`).join('; ');
@@ -143,7 +145,7 @@ export function computeReport(c) {
           net_revenue: isLost ? 0 : (gmv - platformFee), source: o.source || '-', cancel_reason: o.cancel_reason || '-'
         });
       } else {
-        const platformFee = (Number(o.fixed_fee) || 0) + (Number(o.pay_fee) || 0) + (Number(o.service_fee) || 0);
+        const platformFee = (Number(o.fixed_fee) || 0) + (Number(o.pay_fee) || 0) + (Number(o.service_fee) || 0) + (Number(o.aff_fee) || 0);
         const gmv = Number(o.gmv) || 0;
         const discount = Number(o.seller_discount ?? o.discount ?? 0) || 0;
         const items = Array.isArray(o.items) && o.items.length ? o.items : [{ product: o.product || '-', variant: '', qty: o.qty || 1 }];
@@ -206,6 +208,7 @@ export function computeReport(c) {
           b.fixed_fee += sl.fixed_fee;
           b.pay_fee += sl.pay_fee;
           b.service_fee += sl.service_fee;
+          b.aff_fee += sl.aff_fee;
           b.discount += sl.discount;
         } else {
           b.lost_gmv += sl.gmv;
@@ -242,6 +245,7 @@ export function computeReport(c) {
           b.fixed_fee += slices.reduce((sum, x) => sum + x.fixed_fee, 0);
           b.pay_fee += slices.reduce((sum, x) => sum + x.pay_fee, 0);
           b.service_fee += slices.reduce((sum, x) => sum + x.service_fee, 0);
+          b.aff_fee += slices.reduce((sum, x) => sum + x.aff_fee, 0);
           b.discount += slices.reduce((sum, x) => sum + x.discount, 0);
         }
         continue;
@@ -260,6 +264,7 @@ export function computeReport(c) {
         b.fixed_fee += Number(o.fixed_fee) || 0;
         b.pay_fee += Number(o.pay_fee) || 0;
         b.service_fee += Number(o.service_fee) || 0;
+        b.aff_fee += Number(o.aff_fee) || 0;
         b.discount += Number(o.seller_discount ?? o.discount ?? 0) || 0;
       }
     }
@@ -283,7 +288,7 @@ export function computeReport(c) {
     totals.completed_orders += r.completed_orders; totals.cancelled_orders += r.cancelled_orders;
     totals.returned_orders += r.returned_orders; totals.gmv += r.gmv; totals.lost_gmv += r.lost_gmv;
     totals.units += r.units; totals.fixed_fee += r.fixed_fee; totals.pay_fee += r.pay_fee;
-    totals.service_fee += r.service_fee; totals.discount += r.discount;
+    totals.service_fee += r.service_fee; totals.aff_fee += r.aff_fee; totals.discount += r.discount;
     totals.ad_spend += r.ad_spend; totals.ad_revenue += r.ad_revenue;
   }
   finalizeBucket(totals);

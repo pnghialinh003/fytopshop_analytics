@@ -1,5 +1,5 @@
 /**
- * Nhập / xóa số liệu ngày, đơn hàng; sửa giá vốn SKU.
+ * Nhập / xóa số liệu ngày, đơn hàng; xóa sản phẩm, chi phí marketing.
  */
 const express = require('express');
 const storage = require('../storage');
@@ -18,8 +18,8 @@ router.post('/api/v1/manual/daily', async (req, res) => {
       });
 
     if (!valid.length) return res.status(400).json({ error: 'Thiếu dữ liệu ngày hợp lệ.' });
-    const db = await storage.upsertDailyRecords(valid);
-    return res.json({ ok: true, saved: valid.length, recordsCount: db.records.length });
+    await storage.upsertDailyRecords(valid);
+    return res.json({ ok: true, saved: valid.length });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -39,8 +39,8 @@ router.post('/api/v1/orders', async (req, res) => {
     const payload = Array.isArray(req.body) ? req.body : [req.body];
     const valid = payload.filter(o => o && o.order_id);
     if (!valid.length) return res.status(400).json({ error: 'Thiếu order_id hợp lệ.' });
-    const db = await storage.upsertOrders(valid);
-    return res.json({ ok: true, saved: valid.length, ordersCount: (db.orders || []).length });
+    await storage.upsertOrders(valid);
+    return res.json({ ok: true, saved: valid.length });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -55,11 +55,28 @@ router.delete('/api/v1/orders/:orderId', async (req, res) => {
   }
 });
 
-router.patch('/api/v1/skus/:skuId/cogs', async (req, res) => {
+router.delete('/api/v1/skus/:skuId', async (req, res) => {
   try {
-    const updated = await storage.updateSkuCogs(req.params.skuId, req.body?.cogs);
-    if (!updated) return res.status(404).json({ error: 'Không tìm thấy mã SKU.' });
-    return res.json({ ok: true, sku: updated });
+    await storage.deleteSkuById(req.params.skuId);
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/api/v1/master-products/:id', async (req, res) => {
+  try {
+    await storage.deleteMasterProductById(req.params.id);
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/api/v1/marketing-logs/:id', async (req, res) => {
+  try {
+    await storage.deleteMarketingLogById(req.params.id);
+    return res.json({ ok: true });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

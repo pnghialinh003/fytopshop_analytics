@@ -48,7 +48,7 @@ function mapTikTokStatus(raw) {
 }
 
 function detectPackQty(pname, variant) {
-  const text = String(`${name || ''} ${variant || ''}`).normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const text = String(`${pname || ''} ${variant || ''}`).normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
   const mCombo = text.match(/comb[o]?\s*(\d+)/);
   if (mCombo) return Math.max(1, Math.min(99, parseInt(mCombo[1], 10) || 1));
   const mUnit = text.match(/(?:^|[\s\[\(])(\d+)\s*(?:lọ|hộp|chai|tuýp|gói|túi|set|sản phẩm)\b/);

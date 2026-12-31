@@ -3,7 +3,7 @@
  */
 const { isUsingSupabase } = require('./supabase');
 const { readDb } = require('./readState');
-const { syncFullState, upsertDailyRecords, upsertOrders, deleteRecordById, deleteOrderById } = require('./writeState');
+const { syncFullState, upsertDailyRecords, upsertOrders, deleteRecordById, deleteOrderById, deleteMasterProductById, deleteSkuById, deleteMarketingLogById } = require('./writeState');
 const { saveToken, getToken } = require('./tokens');
 const { getUsers, saveUsers } = require('./users');
 
@@ -15,6 +15,9 @@ module.exports = {
   upsertOrders,
   deleteRecordById,
   deleteOrderById,
+  deleteMasterProductById,
+  deleteSkuById,
+  deleteMarketingLogById,
   saveToken,
   getToken,
   getUsers,

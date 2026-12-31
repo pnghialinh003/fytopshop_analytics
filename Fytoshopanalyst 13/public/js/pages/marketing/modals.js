@@ -60,7 +60,7 @@ export const marketingModals = {
   openModal(editIdx) {
     const Store = window.OmniStore;
     const isEdit = editIdx >= 0 && Store.state.data.marketingLogs[editIdx];
-    const today = new Date().toISOString().slice(0, 10);
+    const today = window.OmniStore.toYmd(new Date());
     const defaultShop = Store.state.filters.shop !== 'all' ? Store.state.filters.shop : 'shopee_manual';
     const item = isEdit
       ? Store.state.data.marketingLogs[editIdx]
@@ -95,7 +95,7 @@ export const marketingModals = {
           </div>
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Tên chiến dịch hoặc KOC *</label>
-            <input type="text" id="mk-camp" required value="${item.campaign || ''}" placeholder="VD: GMV Max Bronchokid / Booking KOC" class="w-full border border-slate-200 rounded-lg px-3 py-2" />
+            <input type="text" id="mk-camp" required value="${Store.esc(item.campaign || '')}" placeholder="VD: GMV Max Bronchokid / Booking KOC" class="w-full border border-slate-200 rounded-lg px-3 py-2" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>

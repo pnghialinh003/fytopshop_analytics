@@ -107,7 +107,7 @@ function findFallbackDate(aoa, fileName) {
   const fromName = extractYmdFromText(fileName);
   if (fromName) return fromName;
   // 3. Fallback to currently selected date or today
-  return Store.state.filters.selectedDate || new Date().toISOString().slice(0, 10);
+  return Store.state.filters.selectedDate || window.OmniStore.toYmd(new Date());
 }
 
 export function importStatsXlsx(arrayBuffer, shopId, fileName = '') {

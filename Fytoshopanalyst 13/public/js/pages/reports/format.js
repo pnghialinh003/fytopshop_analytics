@@ -2,14 +2,13 @@
  * Cách hiển thị ngày, số và chữ trong báo cáo.
  */
 import { Store } from '../../store/index.js';
+import { esc, toYmd } from '../../store/format.js';
 
 export const pad = (n) => String(n).padStart(2, '0');
 
-export const toYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
 export const fmtDateVN = (ymd) => (ymd && ymd.length >= 10) ? ymd.slice(0, 10).split('-').reverse().join('/') : '-';
 
-export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export { esc, toYmd };
 
 export function formatCell(val, fmt) {
   if (fmt === 'vnd') return Store.fmtFullVND(val);

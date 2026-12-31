@@ -62,7 +62,7 @@ async function syncDailyMetrics(days = 7, options = {}) {
   ];
   for (const tf of timeFilters) {
     let pageToken = '';
-    for (let p = 0; p < 30; p++) {
+    for (let p = 0; p < 1000; p++) {
       const data = await callTikTokApi(
         'POST',
         '/order/202309/orders/search',
@@ -258,8 +258,13 @@ async function syncDailyMetrics(days = 7, options = {}) {
   const records = Object.values(rebuiltRecords);
   const payload = { orders, records };
   let productsCount = 0;
+  let productsError = '';
   if (options.includeProducts) {
-    const skus = await syncProducts().catch(() => []);
+    const skus = await syncProducts().catch((err) => {
+      console.error('[Kéo sản phẩm]', err.message);
+      productsError = err.message;
+      return [];
+    });
     if (skus.length > 0) {
       payload.skus = skus;
       productsCount = skus.length;
@@ -270,7 +275,8 @@ async function syncDailyMetrics(days = 7, options = {}) {
   return {
     ordersCount: orders.length,
     daysCount: records.length,
-    productsCount
+    productsCount,
+    ...(productsError ? { productsError } : {})
   };
 }
 

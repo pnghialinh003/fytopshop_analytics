@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS orders (
   status TEXT NOT NULL,
   cancel_reason TEXT DEFAULT '',
   gmv NUMERIC DEFAULT 0,
+  seller_discount NUMERIC DEFAULT 0,
   fixed_fee NUMERIC DEFAULT 0,
   pay_fee NUMERIC DEFAULT 0,
   service_fee NUMERIC DEFAULT 0,
@@ -91,7 +92,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   product_name TEXT NOT NULL,
   variant TEXT DEFAULT '',
   qty INTEGER NOT NULL DEFAULT 1,
-  line_gmv NUMERIC DEFAULT 0
+  line_gmv NUMERIC DEFAULT 0,
+  orig_gmv NUMERIC DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id);
@@ -164,7 +166,8 @@ CREATE TABLE IF NOT EXISTS marketing_logs (
 
 CREATE INDEX IF NOT EXISTS idx_marketing_logs_shop_date ON marketing_logs (shop_id, date DESC);
 
--- Cấp quyền đọc/ghi cho Supabase API
-GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
-GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO postgres, anon, authenticated, service_role;
-GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO postgres, anon, authenticated, service_role;
+-- Quyền truy cập: chỉ máy chủ của web (service_role) được đọc / ghi.
+-- Chạy tiếp file supabase/bao_mat_va_bo_sung.sql để khóa các quyền còn lại và tạo bảng tài khoản.
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;

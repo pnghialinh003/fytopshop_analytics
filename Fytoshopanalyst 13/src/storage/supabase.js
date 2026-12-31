@@ -17,16 +17,23 @@ function isUsingSupabase() {
   return useSupabase;
 }
 
-async function fetchAllRows(table, orderCol = null, ascending = true, pageSize = 1000) {
+/**
+ * Đọc HẾT một bảng, không giới hạn số dòng. Luôn sắp xếp thêm theo khóa chính (idCol) để các trang
+ * không bị trùng hoặc sót dòng.
+ */
+async function fetchAllRows(table, idCol, orderCol = null, ascending = true, pageSize = 1000) {
   const all = [];
-  for (let from = 0; from < 50000; from += pageSize) {
-    let q = supabase.from(table).select('*').range(from, from + pageSize - 1);
-    if (orderCol) q = q.order(orderCol, { ascending });
-    const { data, error } = await q;
+  let total = null;
+  while (total === null || all.length < total) {
+    const from = all.length;
+    let q = supabase.from(table).select('*', from === 0 ? { count: 'exact' } : undefined).range(from, from + pageSize - 1);
+    if (orderCol && orderCol !== idCol) q = q.order(orderCol, { ascending });
+    q = q.order(idCol, { ascending: true });
+    const { data, error, count } = await q;
     if (error) throw new Error(`Supabase ${table}: ${error.message}`);
     if (!data || data.length === 0) break;
-    all.push(...data);
-    if (data.length < pageSize) break;
+    for (const row of data) all.push(row);
+    if (from === 0) total = typeof count === 'number' ? count : Infinity;
   }
   return all;
 }

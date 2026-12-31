@@ -49,6 +49,7 @@ export const AGG_METRICS = [
   { id: 'fixed_fee', group: 'Phí & Ads', label: 'Phí cố định', fmt: 'vnd', color: '#f59e0b' },
   { id: 'pay_fee', group: 'Phí & Ads', label: 'Phí TT', fmt: 'vnd', color: '#d97706' },
   { id: 'service_fee', group: 'Phí & Ads', label: 'Phí DV', fmt: 'vnd', color: '#b45309' },
+  { id: 'aff_fee', group: 'Phí & Ads', label: 'HH liên kết', fmt: 'vnd', color: '#a16207' },
   { id: 'platform_fee', group: 'Phí & Ads', label: 'Tổng phí sàn', fmt: 'vnd', color: '#d97706' },
   { id: 'fee_rate', group: 'Phí & Ads', label: '% Phí/GMV', fmt: 'pct', color: '#92400e' },
   { id: 'discount', group: 'Phí & Ads', label: 'Giảm giá Shop', fmt: 'vnd', color: '#8b5cf6' },
@@ -79,5 +80,5 @@ export const BUILTIN_PRESETS = [
   { id: 'shop_compare', name: '3 Gian hàng', groupBy: 'shop', statusFilter: 'all', metrics: ['valid_orders', 'gmv', 'aov', 'platform_fee', 'fee_rate', 'cancel_return_rate', 'net_revenue'] },
   { id: 'master_prod', name: 'Sản phẩm chính', groupBy: 'master_product', statusFilter: 'all', productFilter: 'all', metrics: ['valid_orders', 'units', 'gmv', 'aov', 'platform_fee', 'fee_rate', 'net_revenue', 'cancel_return_orders', 'cancel_return_rate', 'lost_gmv'] },
   { id: 'per_product_daily', name: 'Từng SP theo ngày', groupBy: 'day', statusFilter: 'all', autoSelectFirstProduct: true, metrics: ['valid_orders', 'units', 'gmv', 'aov', 'platform_fee', 'net_revenue', 'cancel_return_rate'] },
-  { id: 'fees_margin', name: 'Phí sàn & Biên ròng', groupBy: 'day', statusFilter: 'valid', metrics: ['gmv', 'fixed_fee', 'pay_fee', 'service_fee', 'platform_fee', 'fee_rate', 'net_revenue'] }
+  { id: 'fees_margin', name: 'Phí sàn & Biên ròng', groupBy: 'day', statusFilter: 'valid', metrics: ['gmv', 'fixed_fee', 'pay_fee', 'service_fee', 'aff_fee', 'platform_fee', 'fee_rate', 'net_revenue'] }
 ];

@@ -5,6 +5,7 @@ const { getAuthUrl, exchangeCodeForToken, refreshAccessToken } = require('./api'
 const { syncDailyMetrics } = require('./sync');
 const { getOrderSettlementDetail } = require('./settlement');
 const { fetchFullOrdersForExport } = require('./exportOrders');
+const { verifyWebhookSignature } = require('./webhook');
 
 module.exports = {
   getAuthUrl,
@@ -12,5 +13,6 @@ module.exports = {
   refreshAccessToken,
   syncDailyMetrics,
   getOrderSettlementDetail,
-  fetchFullOrdersForExport
+  fetchFullOrdersForExport,
+  verifyWebhookSignature
 };

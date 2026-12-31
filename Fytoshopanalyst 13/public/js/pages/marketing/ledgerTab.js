@@ -25,7 +25,7 @@ export const marketingLedger = {
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
-            <input id="mkt-search" type="text" value="${Store.state.filters.mktSearch || ''}" placeholder="Tìm tên chiến dịch hoặc KOC..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-60" />
+            <input id="mkt-search" type="text" value="${Store.esc(Store.state.filters.mktSearch || '')}" placeholder="Tìm tên chiến dịch hoặc KOC..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-60" />
             <select id="mkt-ch-filter" class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 font-medium text-slate-700">
               <option value="all" ${chFilter === 'all' ? 'selected' : ''}>Tất cả kênh</option>
               ${this.CHANNELS.map(c => `<option value="${c}" ${chFilter === c ? 'selected' : ''}>${c}</option>`).join('')}
@@ -64,11 +64,11 @@ export const marketingLedger = {
                     <td class="py-2.5 px-4 whitespace-nowrap text-xs text-slate-600">${l.date ? l.date.split('-').reverse().join('/') : '—'}</td>
                     <td class="py-2.5 px-3 whitespace-nowrap">
                       <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeText}">${meta.name}</span>
-                      <div class="text-[10px] text-violet-700 font-semibold mt-0.5">${l.channel}</div>
+                      <div class="text-[10px] text-violet-700 font-semibold mt-0.5">${Store.esc(l.channel)}</div>
                     </td>
                     <td class="py-2.5 px-3 font-medium text-slate-900 max-w-xs">
-                      <div class="line-clamp-2">${l.campaign || '—'}</div>
-                      ${l.bid_type ? `<div class="text-[10px] text-slate-400 mt-0.5">${l.bid_type}</div>` : ''}
+                      <div class="line-clamp-2">${Store.esc(l.campaign || '—')}</div>
+                      ${l.bid_type ? `<div class="text-[10px] text-slate-400 mt-0.5">${Store.esc(l.bid_type)}</div>` : ''}
                     </td>
                     <td class="py-2.5 px-3 text-right whitespace-nowrap text-xs text-slate-600">
                       ${l.impressions > 0 ? `${l.impressions.toLocaleString('vi-VN')} · ${l.clicks} <div class="text-[10px] text-slate-400">CTR ${ctr.toFixed(2)}%</div>` : '—'}
@@ -120,13 +120,17 @@ export const marketingLedger = {
       if ((Store.state.pagination.marketing || 1) < totalPages) { Store.state.pagination.marketing++; this.renderLedger(container, logs, breakEvenRoas); }
     });
 
-    document.getElementById('mkt-tbody').addEventListener('click', (e) => {
+    document.getElementById('mkt-tbody').addEventListener('click', async (e) => {
       const ed = e.target.closest('button[data-medit]');
       if (ed) return this.openModal(Number(ed.dataset.medit));
       const dl = e.target.closest('button[data-mdel]');
       if (dl) {
         const idx = Number(dl.dataset.mdel);
-        Store.state.data.marketingLogs.splice(idx, 1);
+        const target = Store.state.data.marketingLogs[idx];
+        if (!target) return;
+        if (!window.confirm(`Xóa khoản chi phí "${target.campaign || ''}" ngày ${target.date}? Không thể hoàn tác.`)) return;
+        if (!(await Store.deleteOnServer('marketing-logs', target.id))) return;
+        Store.state.data.marketingLogs = Store.state.data.marketingLogs.filter(l => l.id !== target.id);
         Store.saveData(Store.state.data);
         Store.showToast('Đã xóa khoản chi phí Marketing!', 'info');
         window.OmniApp.renderCurrentPage();

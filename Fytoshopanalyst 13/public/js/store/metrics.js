@@ -32,6 +32,7 @@ export function getRecordsForRange(start, end, shopOverride) {
   });
 
   const touchedKeys = new Set();
+  const affFromOrders = new Map();
   ordersInWin.forEach(o => {
     const d = String(o.time || '').slice(0, 10);
     const key = `${o.shop_id}_${d}`;
@@ -61,7 +62,12 @@ export function getRecordsForRange(start, end, shopOverride) {
       rec.service_fee += Number(o.service_fee) || 0;
       rec.platform_fee += (Number(o.fixed_fee) || 0) + (Number(o.pay_fee) || 0) + (Number(o.service_fee) || 0);
       rec.units_sold += Number(o.qty) || 1;
+      affFromOrders.set(key, (affFromOrders.get(key) || 0) + (Number(o.aff_fee) || 0));
     }
+  });
+  // Hoa hồng liên kết: ưu tiên số quyết toán theo từng đơn; đơn không có thì giữ số nhập theo ngày
+  affFromOrders.forEach((fee, key) => {
+    if (fee > 0) map.get(key).affiliate_commission = fee;
   });
 
   return Array.from(map.values());

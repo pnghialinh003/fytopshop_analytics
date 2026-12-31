@@ -6,7 +6,7 @@ import { parseCsvRows, parseAnyDateTime } from './parseHelpers.js';
 
 function parseAdsDate(s) {
   const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
-  return m ? `${m[3]}-${m[2]}-${m[1]}` : new Date().toISOString().slice(0, 10);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : window.OmniStore.toYmd(new Date());
 }
 
 function parseAdsNum(v) {
@@ -84,12 +84,12 @@ export function importShopeeAdsFile(input, isCsv, shopIdOverride) {
       Store.state.filters.selectedMonth = lastDate.slice(5, 7);
     }
     Store.saveData(Store.state.data);
-    return { count, date: lastDate || new Date().toISOString().slice(0, 10), shopId: targetShop };
+    return { count, date: lastDate || window.OmniStore.toYmd(new Date()), shopId: targetShop };
   }
 
   // Auto-read metadata rows (Mã Người bán & Khoảng thời gian)
   let detectedShop = shopIdOverride || 'shopee_manual';
-  let reportDate = new Date().toISOString().slice(0, 10);
+  let reportDate = window.OmniStore.toYmd(new Date());
   let headerIdx = -1;
 
   for (let i = 0; i < Math.min(aoa.length, 15); i++) {

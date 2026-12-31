@@ -10,6 +10,11 @@ export function destroyCharts() {
   });
 }
 
+/** Tài khoản "Chỉ xem": khóa mọi ô nhập liệu. */
+export function isViewer() {
+  return Boolean(window.OmniAuth && window.OmniAuth.role !== 'admin');
+}
+
 export function showToast(msg, type = 'success') {
   const box = document.getElementById('toast-container');
   const el = document.createElement('div');

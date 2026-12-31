@@ -22,7 +22,7 @@ export const analyticsImport = {
           <button type="button" data-close-modal class="p-1 rounded-lg hover:bg-slate-200 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
         <div class="p-4 space-y-3 text-xs">
-          <div class="text-slate-600">File: <strong class="text-slate-900 break-all">${file.name}</strong></div>
+          <div class="text-slate-600">File: <strong class="text-slate-900 break-all">${Store.esc(file.name)}</strong></div>
           <div class="space-y-1.5">
             ${shops.map(sid => `
               <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
