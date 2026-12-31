@@ -153,6 +153,7 @@ export function openApiModal() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Kéo sản phẩm thất bại');
+        if (data.productsError) throw new Error(`Kéo sản phẩm thất bại: ${data.productsError}`);
         Store.showToast(`Đã cập nhật ${data.productsCount || 0} sản phẩm từ ${Store.SHOPS[sid].name} (giữ nguyên liên kết SP chính)!`);
         if (Store.initCloudSync) await Store.initCloudSync(() => renderCurrentPage());
         closeModal();

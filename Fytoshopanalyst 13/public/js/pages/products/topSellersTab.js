@@ -65,7 +65,7 @@ export const productsTopSellers = {
                 return `
                   <tr class="hover:bg-slate-50">
                     <td class="py-3 px-4 font-bold text-slate-400">${idx + 1}</td>
-                    <td class="py-3 px-4 font-medium text-slate-900">${p.name}${p.variant ? ` <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${p.variant}</span>` : ''}</td>
+                    <td class="py-3 px-4 font-medium text-slate-900">${Store.esc(p.name)}${p.variant ? ` <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${Store.esc(p.variant)}</span>` : ''}</td>
                     <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeText}">${meta.name}</span></td>
                     <td class="py-3 px-4 text-right">${p.orders}</td>
                     <td class="py-3 px-4 text-right font-semibold">${p.qty}</td>

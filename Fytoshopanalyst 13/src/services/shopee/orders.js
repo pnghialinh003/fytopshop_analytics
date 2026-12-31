@@ -2,7 +2,7 @@
  * Kéo đơn hàng và phí sàn Shopee theo khoảng ngày.
  */
 const storage = require('../../storage');
-const { parseVnDateRangeSec, toVnDateTime, mapShopeeStatus } = require('./helpers');
+const { parseVnDateRangeSec, toVnDateTime, mapShopeeStatus, keepKnownFees } = require('./helpers');
 const { shopGet } = require('./api');
 
 async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
@@ -26,7 +26,7 @@ async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
   for (const [wStart, wEnd] of windows) {
     for (const rangeField of fieldsToQuery) {
       let cursor = '';
-      for (let page = 0; page < 20; page++) {
+      for (let page = 0; page < 1000; page++) {
         const resp = await shopGet(shopSlot, '/api/v2/order/get_order_list', {
           time_range_field: rangeField,
           time_from: String(wStart),
@@ -46,6 +46,7 @@ async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
 
   const orders = [];
   const dailyMap = {};
+  let feeErrors = 0;
 
   for (let i = 0; i < orderSns.length; i += 50) {
     const chunk = orderSns.slice(i, i + 50);
@@ -86,7 +87,12 @@ async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
         fixedFee = Number(inc.commission_fee) || 0;
         serviceFee = Number(inc.service_fee) || 0;
         payFee = Number(inc.seller_transaction_fee) || 0;
-      } catch (_e) {}
+      } catch (_e) {
+        // Shopee không trả phí lần này: giữ số đã lưu, không ghi đè bằng 0
+        feeErrors += 1;
+        const kept = keepKnownFees(existingShopeeById.get(String(o.order_sn)), items, itemsGmv);
+        if (kept) ({ fixedFee, serviceFee, payFee, sellerDiscount, orderGmv } = kept);
+      }
 
       const { dateStr, timeStr } = toVnDateTime(o.create_time || nowSec);
       const status = mapShopeeStatus(o.order_status);
@@ -125,6 +131,8 @@ async function syncOrdersAndFees(shopSlot, days = 7, options = {}) {
       dailyMap[dateStr] = true;
     }
   }
+
+  if (feeErrors > 0) console.warn(`[Shopee ${shopSlot}] ${feeErrors}/${orders.length} đơn chưa lấy được phí, giữ số cũ.`);
 
   // Merge newly fetched orders with existing DB orders for affected dates so partial update_time syncs NEVER overwrite full days
   const mergedOrderMap = new Map();

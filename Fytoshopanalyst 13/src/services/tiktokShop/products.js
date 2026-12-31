@@ -19,7 +19,7 @@ async function syncProducts() {
 
   const skus = [];
   let pageToken = '';
-  for (let p = 0; p < 15; p++) {
+  for (let p = 0; p < 200; p++) {
     const data = await callTikTokApi(
       'POST',
       '/product/202309/products/search',
@@ -50,7 +50,7 @@ async function syncProducts() {
           shop_id: 'tiktok_api',
           price,
           master_id: prev?.master_id || '',
-          pack_qty: prev?.pack_qty || detectPackQty(name, variant),
+          pack_qty: prev?.pack_qty || detectPackQty(pname, variant),
           note: prev?.note || ''
         });
       }

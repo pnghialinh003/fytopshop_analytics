@@ -28,6 +28,10 @@ router.post('/api/v1/users', async (req, res) => {
 router.patch('/api/v1/users/:username', async (req, res) => {
   try {
     const updated = await auth.updateUser(req.params.username, req.body || {}, req.user?.username || '');
+    if (req.body?.password && updated.username === req.user?.username) {
+      const token = await auth.renewToken(updated.username);
+      if (token) auth.setSessionCookie(res, req, token);
+    }
     res.json({ ok: true, user: updated });
   } catch (err) {
     res.status(400).json({ error: err.message });

@@ -2,11 +2,48 @@ const crypto = require('crypto');
 const storage = require('../storage');
 
 const COOKIE_NAME = 'fyto_session';
-const SESSION_SECRET = process.env.AUTH_SESSION_SECRET || 'fyto_ecom_hmac_v1_9c8f4e2a7b1d6c0f3a5e8b2d4c7f1a9e';
+const SESSION_SECRET = resolveSessionSecret();
+const MIN_PASSWORD_LENGTH = 8;
+
+// Dấu vân tay (SHA-256) của các mật khẩu cũ từng nằm công khai trong mã nguồn: không cho dùng nữa.
+const RETIRED_PASSWORDS = new Set([
+  '6b73a7f0f4077c740cbe98808e5683988b9e8817212ac2672cef8edf356c0bd4',
+  'ef9360385e8a90ebeb39b64ab41311d786194d0f8fb34118fdf6110803ba58eb'
+]);
 const CACHE_TTL_MS = 30 * 1000;
 
 let _usersCache = null;
 let _usersCacheAt = 0;
+
+/**
+ * Khóa ký phiên đăng nhập. Ưu tiên AUTH_SESSION_SECRET; chưa đặt thì suy ra từ khóa Supabase (cũng là bí mật
+ * chỉ có trên máy chủ); chạy trên máy không có cả hai thì tạo ngẫu nhiên mỗi lần khởi động.
+ */
+function resolveSessionSecret() {
+  const own = String(process.env.AUTH_SESSION_SECRET || '').trim();
+  if (own) return own;
+  const base = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (base) return crypto.createHmac('sha256', base).update('fyto-session-v2').digest('hex');
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function isRetiredPassword(password) {
+  return RETIRED_PASSWORDS.has(crypto.createHash('sha256').update(String(password || '')).digest('hex'));
+}
+
+function assertGoodPassword(password) {
+  if (String(password).length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`Mật khẩu cần tối thiểu ${MIN_PASSWORD_LENGTH} ký tự.`);
+  }
+  if (isRetiredPassword(password)) {
+    throw new Error('Mật khẩu này đã bị lộ trước đây, hãy chọn mật khẩu khác.');
+  }
+}
+
+/** Đổi mật khẩu là dấu này đổi theo, nên mọi phiên đăng nhập cũ hết hiệu lực. */
+function passwordStamp(passwordHash) {
+  return crypto.createHash('sha256').update(String(passwordHash || '')).digest('hex').slice(0, 16);
+}
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -32,28 +69,36 @@ function verifyPassword(password, storedHash) {
   return safeEqual(derived, hex);
 }
 
-function buildDefaultSeedUsers() {
+const adminUserFromEnv = () => String(process.env.AUTH_ADMIN_USER || 'admin').trim().toLowerCase();
+const viewerUserFromEnv = () => String(process.env.AUTH_VIEWER_USER || 'admin1').trim().toLowerCase();
+
+function makeSeedUser(username, name, role, password) {
   const now = new Date().toISOString();
-  return [
-    {
-      username: String(process.env.AUTH_ADMIN_USER || 'admin').trim().toLowerCase(),
-      name: 'Quản trị viên',
-      role: 'admin',
-      active: true,
-      password_hash: hashPassword(String(process.env.AUTH_ADMIN_PASS || 'Fyto@2026!')),
-      created_at: now,
-      updated_at: now
-    },
-    {
-      username: String(process.env.AUTH_VIEWER_USER || 'admin1').trim().toLowerCase(),
-      name: 'Xem báo cáo',
-      role: 'viewer',
-      active: true,
-      password_hash: hashPassword(String(process.env.AUTH_VIEWER_PASS || 'FytoView@2026')),
-      created_at: now,
-      updated_at: now
-    }
-  ];
+  return { username, name, role, active: true, password_hash: hashPassword(password), created_at: now, updated_at: now };
+}
+
+/**
+ * Tài khoản đầu tiên khi chưa có ai: lấy mật khẩu từ biến môi trường AUTH_ADMIN_PASS / AUTH_VIEWER_PASS.
+ * Không ghi mật khẩu vào mã nguồn. Chạy thử trên máy mà chưa đặt biến thì tạo mật khẩu ngẫu nhiên và in ra màn hình.
+ */
+function buildSeedUsers() {
+  const users = [];
+  let adminPass = String(process.env.AUTH_ADMIN_PASS || '');
+  const viewerPass = String(process.env.AUTH_VIEWER_PASS || '');
+  if (!adminPass && !storage.isUsingSupabase()) {
+    adminPass = crypto.randomBytes(9).toString('base64url');
+    console.log(`[Đăng nhập] Tài khoản chạy thử: ${adminUserFromEnv()} / ${adminPass}`);
+  }
+  if (adminPass) users.push(makeSeedUser(adminUserFromEnv(), 'Quản trị viên', 'admin', adminPass));
+  if (viewerPass) users.push(makeSeedUser(viewerUserFromEnv(), 'Xem báo cáo', 'viewer', viewerPass));
+  return users;
+}
+
+let _memorySeedUsers = null;
+
+function getMemorySeedUsers() {
+  if (!_memorySeedUsers) _memorySeedUsers = buildSeedUsers();
+  return _memorySeedUsers;
 }
 
 function invalidateCache() {
@@ -70,12 +115,13 @@ async function loadUsers(forceFresh = false, allowMemoryFallback = false) {
     users = await storage.getUsers();
   } catch (err) {
     if (allowMemoryFallback && err && err.code === 'MISSING_APP_USERS_TABLE') {
-      return buildDefaultSeedUsers();
+      return getMemorySeedUsers();
     }
     throw err;
   }
   if (!Array.isArray(users) || users.length === 0) {
-    users = buildDefaultSeedUsers();
+    users = getMemorySeedUsers();
+    if (users.length === 0) return users;
     try {
       await storage.saveUsers(users);
     } catch (err) {
@@ -101,6 +147,25 @@ function sanitizeUser(u) {
   };
 }
 
+function publicUser(u) {
+  return { username: u.username, role: u.role === 'admin' ? 'admin' : 'viewer', name: u.name || u.username };
+}
+
+/**
+ * Mật khẩu trong AUTH_ADMIN_PASS luôn mở được tài khoản quản trị chính (dùng khi quên hoặc mật khẩu cũ bị khóa).
+ * Dùng xong nên đổi mật khẩu trong web rồi xóa biến này.
+ */
+async function recoverAdminFromEnv(found, users, password) {
+  const envPass = String(process.env.AUTH_ADMIN_PASS || '');
+  if (!envPass || found.role !== 'admin' || String(found.username).toLowerCase() !== adminUserFromEnv()) return null;
+  if (!safeEqual(envPass, password)) return null;
+  const updated = { ...found, password_hash: hashPassword(password), updated_at: new Date().toISOString() };
+  await storage.saveUsers(users.map((u) => (u === found ? updated : u)));
+  invalidateCache();
+  return updated;
+}
+
+/** Trả về tài khoản nếu đúng mật khẩu, null nếu sai. */
 async function authenticate(username, password) {
   const u = String(username || '').trim().toLowerCase();
   const p = String(password || '');
@@ -109,13 +174,28 @@ async function authenticate(username, password) {
   const users = await loadUsers(false, true);
   const found = users.find((acc) => String(acc.username || '').toLowerCase() === u);
   if (!found || found.active === false) return null;
-  if (!verifyPassword(p, found.password_hash)) return null;
+  if (isRetiredPassword(p)) {
+    if (!verifyPassword(p, found.password_hash)) return null;
+    const err = new Error('Mật khẩu này đã bị lộ nên không dùng được nữa. Nhờ quản trị viên đặt mật khẩu mới (quản trị viên: đặt biến AUTH_ADMIN_PASS trên Render rồi đăng nhập bằng mật khẩu đó).');
+    err.code = 'PASSWORD_RETIRED';
+    throw err;
+  }
+  if (verifyPassword(p, found.password_hash)) return found;
+  return recoverAdminFromEnv(found, users, p);
+}
 
-  return {
-    username: found.username,
-    role: found.role === 'admin' ? 'admin' : 'viewer',
-    name: found.name || found.username
-  };
+/** Đăng nhập: trả về { user, token } hoặc null nếu sai. */
+async function login(username, password, remember = true) {
+  const found = await authenticate(username, password);
+  if (!found) return null;
+  return { user: publicUser(found), token: createSessionToken(found, remember) };
+}
+
+/** Cấp lại phiên cho chính người vừa đổi mật khẩu của mình. */
+async function renewToken(username) {
+  const users = await loadUsers(true, true);
+  const found = users.find((u) => String(u.username || '').toLowerCase() === String(username || '').toLowerCase());
+  return found ? createSessionToken(found) : null;
 }
 
 async function listUsers() {
@@ -129,9 +209,7 @@ async function createUser({ username, name, password, role }) {
     throw new Error('Tên đăng nhập chỉ gồm chữ thường, số, dấu chấm/gạch dưới (3–32 ký tự).');
   }
   const cleanPass = String(password || '');
-  if (cleanPass.length < 6) {
-    throw new Error('Mật khẩu cần tối thiểu 6 ký tự.');
-  }
+  assertGoodPassword(cleanPass);
   const cleanRole = role === 'admin' ? 'admin' : 'viewer';
   const cleanName = String(name || '').trim() || (cleanRole === 'admin' ? 'Quản trị viên' : 'Xem báo cáo');
 
@@ -184,9 +262,7 @@ async function updateUser(targetUsername, updates = {}, actorUsername = '') {
   cur.active = nextActive;
 
   if (updates.password !== undefined && String(updates.password).length > 0) {
-    if (String(updates.password).length < 6) {
-      throw new Error('Mật khẩu mới cần tối thiểu 6 ký tự.');
-    }
+    assertGoodPassword(updates.password);
     cur.password_hash = hashPassword(String(updates.password));
   }
   cur.updated_at = new Date().toISOString();
@@ -227,8 +303,7 @@ function createSessionToken(user, remember = true) {
   const ttlMs = remember ? 30 * 24 * 3600 * 1000 : 24 * 3600 * 1000;
   const payload = {
     u: user.username,
-    r: user.role,
-    n: user.name,
+    p: passwordStamp(user.password_hash),
     exp: Date.now() + ttlMs
   };
   const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -246,9 +321,9 @@ function verifySessionToken(token) {
 
   try {
     const payload = JSON.parse(Buffer.from(b64, 'base64url').toString('utf8'));
-    if (!payload || !payload.u || !payload.r || !payload.exp) return null;
+    if (!payload || !payload.u || !payload.p || !payload.exp) return null;
     if (Date.now() > Number(payload.exp)) return null;
-    return { username: payload.u, role: payload.r, name: payload.n || payload.u };
+    return { username: payload.u, stamp: payload.p };
   } catch (_e) {
     return null;
   }
@@ -272,9 +347,24 @@ function parseCookies(req) {
   return out;
 }
 
-function getSessionUser(req) {
-  const cookies = parseCookies(req);
-  return verifySessionToken(cookies[COOKIE_NAME]);
+/**
+ * Người đang đăng nhập, luôn đối chiếu lại với danh sách tài khoản (nhớ tạm 30 giây):
+ * bị khóa, bị xóa, đổi quyền hay đổi mật khẩu đều có tác dụng ngay.
+ */
+async function getSessionUser(req) {
+  const session = verifySessionToken(parseCookies(req)[COOKIE_NAME]);
+  if (!session) return null;
+  let users;
+  try {
+    users = await loadUsers(false, true);
+  } catch (err) {
+    if (!_usersCache) throw err;
+    users = _usersCache; // Cơ sở dữ liệu chập chờn: dùng danh sách gần nhất
+  }
+  const found = users.find((u) => u.username === session.username);
+  if (!found || found.active === false) return null;
+  if (!safeEqual(passwordStamp(found.password_hash), session.stamp)) return null;
+  return publicUser(found);
 }
 
 function isSecureRequest(req) {
@@ -311,38 +401,36 @@ function clearSessionCookie(res, req) {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-function requireAuth(req, res, next) {
-  const user = getSessionUser(req);
-  if (!user) {
-    return res.status(401).json({ error: 'Chưa đăng nhập hoặc phiên đã hết hạn.' });
-  }
-  req.user = user;
-  return next();
+function makeGuard(adminOnly) {
+  return async (req, res, next) => {
+    let user;
+    try {
+      user = await getSessionUser(req);
+    } catch (_err) {
+      return res.status(503).json({ error: 'Chưa kiểm tra được tài khoản, vui lòng thử lại sau ít phút.' });
+    }
+    if (!user) {
+      return res.status(401).json({ error: 'Chưa đăng nhập hoặc phiên đã hết hạn.' });
+    }
+    if (adminOnly && user.role !== 'admin') {
+      return res.status(403).json({ error: 'Tài khoản chỉ xem báo cáo không có quyền thực hiện thao tác này.' });
+    }
+    req.user = user;
+    return next();
+  };
 }
 
-function requireAdmin(req, res, next) {
-  const user = getSessionUser(req);
-  if (!user) {
-    return res.status(401).json({ error: 'Chưa đăng nhập hoặc phiên đã hết hạn.' });
-  }
-  if (user.role !== 'admin') {
-    return res.status(403).json({ error: 'Tài khoản chỉ xem báo cáo không có quyền thực hiện thao tác này.' });
-  }
-  req.user = user;
-  return next();
-}
+const requireAuth = makeGuard(false);
+const requireAdmin = makeGuard(true);
 
 module.exports = {
-  COOKIE_NAME,
-  hashPassword,
-  verifyPassword,
-  authenticate,
+  safeEqual,
+  login,
+  renewToken,
   listUsers,
   createUser,
   updateUser,
   deleteUser,
-  createSessionToken,
-  verifySessionToken,
   getSessionUser,
   setSessionCookie,
   clearSessionCookie,

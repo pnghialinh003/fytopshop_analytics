@@ -8,14 +8,18 @@ async function readDb() {
   if (!useSupabase) return readLocalDb();
 
   const [mpData, skuData, ordData, itemData, recData, chanData, tokData, mktData] = await Promise.all([
-    fetchAllRows('master_products', 'code', true),
-    fetchAllRows('skus', 'sku_id', true),
-    fetchAllRows('orders', 'time', false),
-    fetchAllRows('order_items', 'id', true),
-    fetchAllRows('daily_records', 'date', false),
-    fetchAllRows('channel_revenue_summary'),
-    fetchAllRows('shop_tokens'),
-    fetchAllRows('marketing_logs', 'date', false).catch(() => [])
+    fetchAllRows('master_products', 'id', 'code', true),
+    fetchAllRows('skus', 'sku_id'),
+    fetchAllRows('orders', 'order_id', 'time', false),
+    fetchAllRows('order_items', 'id'),
+    fetchAllRows('daily_records', 'id', 'date', false),
+    fetchAllRows('channel_revenue_summary', 'id'),
+    fetchAllRows('shop_tokens', 'shop_id'),
+    fetchAllRows('marketing_logs', 'id', 'date', false).catch((err) => {
+      // Chỉ bỏ qua khi chưa tạo bảng; lỗi khác phải báo ra, không được âm thầm coi chi phí quảng cáo là 0
+      if (/does not exist|schema cache|could not find/i.test(err.message)) return [];
+      throw err;
+    })
   ]);
 
   // Group order_items back onto each order

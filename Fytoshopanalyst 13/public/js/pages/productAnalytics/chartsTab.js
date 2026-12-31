@@ -113,7 +113,7 @@ export const productAnalyticsCharts = {
               </div>
               <select id="pa-monthly-master" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 font-medium text-slate-700 max-w-[200px]">
                 <option value="all" ${monthlyMasterId === 'all' ? 'selected' : ''}>Tất cả Sản phẩm chính</option>
-                ${masters.map((m) => `<option value="${m.id}" title="${m.name}" ${monthlyMasterId === m.id ? 'selected' : ''}>${this.shortProductLabel(m.name)}</option>`).join('')}
+                ${masters.map((m) => `<option value="${Store.esc(m.id)}" title="${Store.esc(m.name)}" ${monthlyMasterId === m.id ? 'selected' : ''}>${Store.esc(this.shortProductLabel(m.name))}</option>`).join('')}
               </select>
             </div>
             ${monthlyData.length === 0

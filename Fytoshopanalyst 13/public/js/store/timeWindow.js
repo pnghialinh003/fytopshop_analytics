@@ -2,6 +2,7 @@
  * Đổi lựa chọn thời gian (hôm nay, 7 ngày, tháng...) thành ngày bắt đầu và ngày kết thúc.
  */
 import { state } from './state.js';
+import { toYmd } from './format.js';
 
 function getWeekBounds(dateStr) {
   const d = new Date(`${dateStr}T00:00:00`);
@@ -11,15 +12,12 @@ function getWeekBounds(dateStr) {
   mon.setDate(d.getDate() + diffToMon);
   const sun = new Date(mon);
   sun.setDate(mon.getDate() + 6);
-  const fmt = (dt) => dt.toISOString().slice(0, 10);
-  return { start: fmt(mon), end: fmt(sun) };
+  return { start: toYmd(mon), end: toYmd(sun) };
 }
 
 export function getActiveTimeWindow() {
   const { timeMode, rangeStart, rangeEnd, selectedDate, selectedMonth, selectedYear } = state.filters;
   const now = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  const toYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const shift = (baseDate, delta) => { const d = new Date(baseDate); d.setDate(d.getDate() + delta); return toYmd(d); };
   const f = (ds) => ds.split('-').reverse().join('/');
 

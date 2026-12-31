@@ -10,14 +10,14 @@ const { mapTikTokStatus } = require('./helpers');
  */
 async function fetchFullOrdersForExport(startDate, endDate) {
   const parseYmd = (s) => {
-    const m = String(s || '').match(/^(d{4})-(d{2})-(d{2})$/);
+    const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) return null;
     return Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0) / 1000) - 7 * 3600;
   };
   const nowSec = Math.floor(Date.now() / 1000);
   const startSec = parseYmd(startDate) || (nowSec - 7 * 86400);
   const endSecParsed = parseYmd(endDate);
-  const endSec = endSecParsed ? (endSecParsed + 86400 - 1) : nowSec;
+  const endSec = endSecParsed ? (endSecParsed + 86400) : nowSec;
 
   const rawOrders = [];
   let pageToken = '';

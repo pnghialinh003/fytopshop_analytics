@@ -3,15 +3,17 @@
  */
 const crypto = require('crypto');
 const storage = require('../../storage');
+const { safeEqual } = require('../auth');
 const { shopGet } = require('./api');
-const { toVnDateTime, mapShopeeStatus } = require('./helpers');
+const { toVnDateTime, mapShopeeStatus, keepKnownFees } = require('./helpers');
 
 function verifyPushSignature(fullUrl, rawBody, authHeader) {
-  const partnerKey = process.env.SHOPEE_PARTNER_KEY || '';
-  if (!partnerKey || !authHeader) return true; // allow unsigned test pings if key/header omitted
+  // Shopee có thể cấp khóa riêng cho phần Push; nếu có thì đặt SHOPEE_PUSH_PARTNER_KEY
+  const partnerKey = process.env.SHOPEE_PUSH_PARTNER_KEY || process.env.SHOPEE_PARTNER_KEY || '';
+  if (!partnerKey || !authHeader) return false;
   const base = `${fullUrl}|${rawBody || ''}`;
   const expected = crypto.createHmac('sha256', partnerKey).update(base).digest('hex');
-  return String(authHeader).trim().toLowerCase() === expected.toLowerCase();
+  return safeEqual(String(authHeader).trim().toLowerCase(), expected);
 }
 
 async function resolveSlotByExternalShopId(externalShopId) {
@@ -40,18 +42,22 @@ async function syncSingleOrderBySn(externalShopId, orderSn) {
   const items = (o.item_list || []).map(it => {
     const qty = Number(it.model_quantity_purchased) || 1;
     const unitPrice = Number(it.model_discounted_price) || Number(it.model_original_price) || 0;
+    const lineAmt = Math.round(unitPrice * qty);
     return {
       sku_id: String(it.model_id || it.item_id || ''),
       product: it.item_name || 'Sản phẩm Shopee',
       variant: it.model_name || '',
       qty,
-      gmv: Math.round(unitPrice * qty)
+      gmv: lineAmt,
+      orig_gmv: lineAmt
     };
   });
   const totalQty = items.reduce((s, it) => s + it.qty, 0) || 1;
   const itemsGmv = items.reduce((s, it) => s + it.gmv, 0);
 
-  let fixedFee = 0, serviceFee = 0, payFee = 0;
+  const dbCur = await storage.readDb();
+  const prevOrd = (dbCur.orders || []).find(x => String(x.order_id) === String(o.order_sn));
+  let fixedFee = 0, serviceFee = 0, payFee = 0, sellerDiscount = 0;
   let orderGmv = itemsGmv > 0 ? itemsGmv : (Number(o.total_amount) || 0);
   try {
     const esc = await shopGet(shopSlot, '/api/v2/payment/get_escrow_detail', { order_sn: o.order_sn });
@@ -65,19 +71,18 @@ async function syncSingleOrderBySn(externalShopId, orderSn) {
     fixedFee = Number(inc.commission_fee) || 0;
     serviceFee = Number(inc.service_fee) || 0;
     payFee = Number(inc.seller_transaction_fee) || 0;
-  } catch (_e) {}
+    sellerDiscount = Math.round(Number(inc.voucher_from_seller) || 0);
+  } catch (_e) {
+    const kept = keepKnownFees(prevOrd, items, itemsGmv);
+    if (kept) ({ fixedFee, serviceFee, payFee, sellerDiscount, orderGmv } = kept);
+  }
 
   const { dateStr, timeStr } = toVnDateTime(o.create_time || Math.floor(Date.now() / 1000));
   const status = mapShopeeStatus(o.order_status);
   const paidTimeStr = status === 'Chưa thanh toán'
     ? ''
     : (Number(o.pay_time) > 0 ? toVnDateTime(o.pay_time).timeStr : timeStr);
-  let prevPrepared = '';
-  try {
-    const dbCur = await storage.readDb();
-    const prevOrd = (dbCur.orders || []).find(x => String(x.order_id) === String(o.order_sn));
-    prevPrepared = prevOrd?.prepared_time || '';
-  } catch (_e) {}
+  const prevPrepared = prevOrd?.prepared_time || '';
   const preparedTimeStr = status === 'Đã xử lý'
     ? (prevPrepared || (Number(o.update_time) > 0 ? toVnDateTime(o.update_time).timeStr : ''))
     : ((status === 'Đang giao' || status === 'Đã giao' || status === 'Hoàn thành') ? prevPrepared : '');
@@ -97,7 +102,8 @@ async function syncSingleOrderBySn(externalShopId, orderSn) {
     status,
     cancel_reason: o.cancel_reason || '',
     gmv: Math.round(orderGmv),
-    discount: 0,
+    discount: sellerDiscount,
+    seller_discount: sellerDiscount,
     fixed_fee: Math.round(fixedFee),
     pay_fee: Math.round(payFee),
     service_fee: Math.round(serviceFee),

@@ -19,12 +19,12 @@ export const marketingCharts = {
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 mb-4">
         <div class="bg-white rounded-2xl border border-slate-200/80 border-t-2 border-t-emerald-500 p-4 shadow-sm">
           <div class="text-[11px] font-bold text-emerald-700 uppercase tracking-wide">Hiệu quả nhất kỳ</div>
-          <div class="text-sm font-bold text-slate-900 mt-1 truncate">${bestRoasCamp ? shortName(bestRoasCamp.campaign) : '—'}</div>
+          <div class="text-sm font-bold text-slate-900 mt-1 truncate">${bestRoasCamp ? Store.esc(shortName(bestRoasCamp.campaign)) : '—'}</div>
           <div class="text-xs text-slate-500 mt-0.5 tabular-nums">${bestRoasCamp ? `ROAS <strong>${(bestRoasCamp.revenue / bestRoasCamp.spend).toFixed(2)}x</strong> · ${Store.fmtVND(bestRoasCamp.revenue)}` : 'Chưa có dữ liệu'}</div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200/80 border-t-2 border-t-rose-500 p-4 shadow-sm">
           <div class="text-[11px] font-bold text-rose-700 uppercase tracking-wide">Chi tiêu lớn nhất</div>
-          <div class="text-sm font-bold text-slate-900 mt-1 truncate">${topSpendCamp ? shortName(topSpendCamp.campaign) : '—'}</div>
+          <div class="text-sm font-bold text-slate-900 mt-1 truncate">${topSpendCamp ? Store.esc(shortName(topSpendCamp.campaign)) : '—'}</div>
           <div class="text-xs text-slate-500 mt-0.5 tabular-nums">${topSpendCamp ? `Chi phí <strong>${Store.fmtVND(topSpendCamp.spend)}</strong> · ROAS ${(topSpendCamp.spend > 0 ? topSpendCamp.revenue / topSpendCamp.spend : 0).toFixed(2)}x` : 'Chưa có dữ liệu'}</div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200/80 border-t-2 border-t-brand-500 p-4 shadow-sm">

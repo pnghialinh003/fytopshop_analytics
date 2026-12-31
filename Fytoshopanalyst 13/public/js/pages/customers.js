@@ -150,7 +150,7 @@ export const customersPage = {
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
-            <input id="cust-search" type="text" value="${Store.state.filters.custSearch || ''}" placeholder="Tìm tên khách hàng hoặc sản phẩm..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-64" />
+            <input id="cust-search" type="text" value="${Store.esc(Store.state.filters.custSearch || '')}" placeholder="Tìm tên khách hàng hoặc sản phẩm..." class="text-xs border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 w-64" />
             ${!isCareTab ? `
               <select id="cust-seg" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 font-medium text-slate-700">
                 <option value="all" ${seg === 'all' ? 'selected' : ''}>Tất cả phân khúc</option>
@@ -196,13 +196,13 @@ export const customersPage = {
                     : 'bg-slate-100 text-slate-600';
                 return `
                   <tr data-cust-idx="${idx}" class="hover:bg-slate-50 cursor-pointer transition">
-                    <td class="py-3 px-4 font-semibold text-slate-900">${c.name}${vipBadge}</td>
+                    <td class="py-3 px-4 font-semibold text-slate-900">${Store.esc(c.name)}${vipBadge}</td>
                     <td class="py-3 px-4 whitespace-nowrap space-x-1">${shopBadges}</td>
                     <td class="py-3 px-4 text-right font-bold text-brand-700">${c.orderCount}</td>
                     <td class="py-3 px-4 text-right font-semibold text-slate-900 whitespace-nowrap">${Store.fmtFullVND(c.totalGmv)}</td>
                     <td class="py-3 px-4 whitespace-nowrap text-xs text-slate-600">${c.lastDate ? c.lastDate.split('-').reverse().join('/') : '—'}</td>
                     <td class="py-3 px-4 text-right whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${dayBadge}">${c.daysSince} ngày</span></td>
-                    <td class="py-3 px-4 text-xs text-slate-600 max-w-xs truncate" title="${c.lastProduct}">${c.lastProduct || '—'}</td>
+                    <td class="py-3 px-4 text-xs text-slate-600 max-w-xs truncate" title="${Store.esc(c.lastProduct)}">${Store.esc(c.lastProduct || '—')}</td>
                   </tr>
                 `;
               }).join('')}
@@ -260,7 +260,7 @@ export const customersPage = {
       <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full overflow-hidden">
         <div class="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
           <div>
-            <h3 class="text-sm font-bold text-slate-900">Lịch sử mua hàng · ${cust.name}</h3>
+            <h3 class="text-sm font-bold text-slate-900">Lịch sử mua hàng · ${Store.esc(cust.name)}</h3>
             <p class="text-xs text-slate-500">${cust.orderCount} đơn hợp lệ · Tổng chi tiêu ${Store.fmtFullVND(cust.totalGmv)}</p>
           </div>
           <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -272,11 +272,11 @@ export const customersPage = {
               <div class="py-2.5 flex items-start justify-between gap-3">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5">
-                    <span class="font-mono font-bold text-slate-900">${o.order_id}</span>
+                    <span class="font-mono font-bold text-slate-900">${Store.esc(o.order_id)}</span>
                     <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${meta.badgeBg} ${meta.badgeText}">${meta.name}</span>
                   </div>
-                  <div class="text-slate-700 mt-1">${o.product} · SL ${o.qty || 1}</div>
-                  <div class="text-[11px] text-slate-400 mt-0.5">${o.time} · ${o.status}</div>
+                  <div class="text-slate-700 mt-1">${Store.esc(o.product)} · SL ${o.qty || 1}</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">${Store.esc(o.time)} · ${Store.esc(o.status)}</div>
                 </div>
                 <div class="font-bold text-brand-700 whitespace-nowrap">${Store.fmtFullVND(o.gmv)}</div>
               </div>

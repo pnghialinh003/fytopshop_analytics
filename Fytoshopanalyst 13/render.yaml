@@ -13,5 +13,12 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      # Mật khẩu của tài khoản quản trị chính, dùng cho lần đăng nhập đầu tiên hoặc khi quên mật khẩu
+      - key: AUTH_ADMIN_PASS
+        sync: false
+      - key: AUTH_SESSION_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        sync: false
       - key: CORS_ORIGIN
         value: "*"

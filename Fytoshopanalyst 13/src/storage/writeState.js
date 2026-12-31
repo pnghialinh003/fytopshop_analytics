@@ -1,7 +1,7 @@
 /**
  * Ghi / gộp đơn hàng, số liệu ngày, sản phẩm; xóa đơn hoặc ngày.
  */
-const { useSupabase, batchUpsert, supabase } = require('./supabase');
+const { useSupabase, batchUpsert, supabase, fetchAllRows } = require('./supabase');
 const { readLocalDb, writeLocalDb } = require('./localDb');
 
 let _orderWriteChain = Promise.resolve();
@@ -25,16 +25,61 @@ function hasRealOrderItems(o) {
   });
 }
 
+/** Gộp theo mã: dòng mới thay dòng cũ cùng mã, dòng không gửi lên thì giữ nguyên. */
+function mergeById(oldRows, newRows, idOf) {
+  const map = new Map((oldRows || []).map((r) => [idOf(r), r]));
+  const added = [];
+  for (const row of newRows) {
+    if (!row) continue;
+    const id = idOf(row);
+    if (!map.has(id)) added.push(id);
+    map.set(id, { ...(map.get(id) || {}), ...row });
+  }
+  const addedSet = new Set(added);
+  return [...added.map((id) => map.get(id)), ...[...map.entries()].filter(([id]) => !addedSet.has(id)).map(([, r]) => r)];
+}
+
+/**
+ * Tìm mã sản phẩm sàn (sku_id trong bảng skus) cho một dòng hàng trong đơn.
+ * Sàn trả về mã phân loại hoặc mã sản phẩm, có thể khác sku_id đang lưu.
+ */
+function buildSkuResolver(skus) {
+  const exact = new Set();
+  const byModel = new Map();
+  const byProduct = new Map();
+  for (const s of skus) {
+    if (!s || !s.sku_id) continue;
+    const shop = String(s.shop_id || '');
+    exact.add(String(s.sku_id));
+    if (s.model_id) byModel.set(`${shop}|${s.model_id}`, String(s.sku_id));
+    if (s.product_id) {
+      const k = `${shop}|${s.product_id}`;
+      if (!byProduct.has(k)) byProduct.set(k, new Set());
+      byProduct.get(k).add(String(s.sku_id));
+    }
+  }
+  return (shopId, rawId) => {
+    const id = String(rawId || '');
+    if (!id) return null;
+    if (exact.has(id)) return id;
+    const k = `${shopId}|${id}`;
+    if (byModel.has(k)) return byModel.get(k);
+    const sameProduct = byProduct.get(k);
+    // Sản phẩm có nhiều phân loại thì không đoán
+    return sameProduct && sameProduct.size === 1 ? [...sameProduct][0] : null;
+  };
+}
+
 async function syncFullState(payload) {
   const now = new Date().toISOString();
   if (!useSupabase) {
     const db = readLocalDb();
-    if (Array.isArray(payload.masterProducts)) db.masterProducts = payload.masterProducts;
-    if (Array.isArray(payload.skus)) db.skus = payload.skus;
-    if (Array.isArray(payload.orders)) db.orders = payload.orders;
-    if (Array.isArray(payload.records)) db.records = payload.records;
-    if (payload.channelSummary && typeof payload.channelSummary === 'object') db.channelSummary = payload.channelSummary;
-    if (Array.isArray(payload.marketingLogs)) db.marketingLogs = payload.marketingLogs;
+    if (Array.isArray(payload.masterProducts)) db.masterProducts = mergeById(db.masterProducts, payload.masterProducts, (m) => String(m.id));
+    if (Array.isArray(payload.skus)) db.skus = mergeById(db.skus, payload.skus, (s) => String(s.sku_id));
+    if (Array.isArray(payload.orders)) db.orders = mergeById(db.orders, payload.orders, (o) => String(o.order_id));
+    if (Array.isArray(payload.records)) db.records = mergeById(db.records, payload.records, (r) => `${r.shop_id}_${r.date}`);
+    if (payload.channelSummary && typeof payload.channelSummary === 'object') db.channelSummary = { ...db.channelSummary, ...payload.channelSummary };
+    if (Array.isArray(payload.marketingLogs)) db.marketingLogs = mergeById(db.marketingLogs, payload.marketingLogs, (m) => String(m.id));
     writeLocalDb(db);
     return { ok: true, mode: 'local_json' };
   }
@@ -54,13 +99,8 @@ async function syncFullState(payload) {
 
   // 2. skus
   if (Array.isArray(payload.skus) && payload.skus.length > 0) {
-    let validMasterIds;
-    if (Array.isArray(payload.masterProducts)) {
-      validMasterIds = new Set(payload.masterProducts.map(m => String(m.id)));
-    } else {
-      const mpRes = await supabase.from('master_products').select('id');
-      validMasterIds = new Set((mpRes.data || []).map(m => String(m.id)));
-    }
+    // Danh sách lấy từ cơ sở dữ liệu (đã gồm các dòng vừa ghi ở bước 1), không tin danh sách trình duyệt gửi lên
+    const validMasterIds = new Set((await fetchAllRows('master_products', 'id')).map(m => String(m.id)));
     const skuRows = payload.skus.filter(s => s && s.sku_id).map(s => ({
       sku_id: String(s.sku_id),
       shop_id: String(s.shop_id || 'shopee_manual'),
@@ -79,7 +119,7 @@ async function syncFullState(payload) {
 
   // 3. orders + order_items
   if (Array.isArray(payload.orders) && payload.orders.length > 0) {
-    const validSkuIds = new Set((payload.skus || []).map(s => String(s.sku_id)));
+    const resolveSkuId = buildSkuResolver(await fetchAllRows('skus', 'sku_id'));
     const ordRows = payload.orders.filter(o => o && o.order_id).map(o => {
       const dateStr = String(o.time || '').slice(0, 10);
       return {
@@ -131,11 +171,10 @@ async function syncFullState(payload) {
           const itemRows = [];
           for (const o of batchOrders) {
             for (const it of o.items) {
-              const sid = it.sku_id ? String(it.sku_id) : null;
               itemRows.push({
                 order_id: String(o.order_id),
                 shop_id: String(o.shop_id || 'shopee_manual'),
-                sku_id: (sid && validSkuIds.has(sid)) ? sid : null,
+                sku_id: resolveSkuId(String(o.shop_id || 'shopee_manual'), it.sku_id),
                 product_name: String(it.product || 'Sản phẩm'),
                 variant: String(it.variant || ''),
                 qty: Math.max(1, Math.round(Number(it.qty) || 1)),
@@ -285,10 +324,50 @@ async function deleteOrderById(orderId) {
   if (error) throw new Error(`Supabase delete orders: ${error.message}`);
 }
 
+/** Xóa một khoản chi phí marketing. */
+async function deleteMarketingLogById(id) {
+  if (!useSupabase) {
+    const db = readLocalDb();
+    db.marketingLogs = db.marketingLogs.filter(m => String(m.id) !== String(id));
+    writeLocalDb(db);
+    return;
+  }
+  const { error } = await supabase.from('marketing_logs').delete().eq('id', String(id));
+  if (error) throw new Error(`Supabase delete marketing_logs: ${error.message}`);
+}
+
+/** Xóa sản phẩm chính. Các mã sàn đang gắn vào sẽ tự về "Chưa gắn", đơn hàng không bị ảnh hưởng. */
+async function deleteMasterProductById(id) {
+  if (!useSupabase) {
+    const db = readLocalDb();
+    db.masterProducts = db.masterProducts.filter(m => String(m.id) !== String(id));
+    db.skus = db.skus.map(s => (String(s.master_id || '') === String(id) ? { ...s, master_id: '' } : s));
+    writeLocalDb(db);
+    return;
+  }
+  const { error } = await supabase.from('master_products').delete().eq('id', String(id));
+  if (error) throw new Error(`Supabase delete master_products: ${error.message}`);
+}
+
+/** Xóa một mã sản phẩm sàn. Đơn hàng cũ vẫn giữ tên và số tiền của sản phẩm. */
+async function deleteSkuById(skuId) {
+  if (!useSupabase) {
+    const db = readLocalDb();
+    db.skus = db.skus.filter(s => String(s.sku_id) !== String(skuId));
+    writeLocalDb(db);
+    return;
+  }
+  const { error } = await supabase.from('skus').delete().eq('sku_id', String(skuId));
+  if (error) throw new Error(`Supabase delete skus: ${error.message}`);
+}
+
 module.exports = {
   syncFullState,
   upsertDailyRecords,
   upsertOrders,
   deleteRecordById,
-  deleteOrderById
+  deleteOrderById,
+  deleteMasterProductById,
+  deleteSkuById,
+  deleteMarketingLogById
 };

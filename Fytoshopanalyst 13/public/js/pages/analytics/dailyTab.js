@@ -41,7 +41,7 @@ export const analyticsDaily = {
                     <td class="py-2.5 px-3 text-right">${(r.sessions || 0).toLocaleString('vi-VN')}</td>
                     <td class="py-2.5 px-3 text-right font-medium">${r.orders_completed} <span class="text-brand-600">· ${Store.fmtPct(m.cvr)}</span></td>
                     <td class="py-2.5 px-3 text-right font-semibold">${Store.fmtVND(r.gmv)}</td>
-                    <td class="py-2.5 px-3 text-right text-slate-600">${Store.fmtVND(r.platform_fee)}</td>
+                    <td class="py-2.5 px-3 text-right text-slate-600">${Store.fmtVND(m.platform_fee + m.affiliate_commission)}</td>
                     <td class="py-2.5 px-3 text-right font-semibold text-emerald-700">${Store.fmtVND(m.settlement)}</td>
                   </tr>
                 `;
