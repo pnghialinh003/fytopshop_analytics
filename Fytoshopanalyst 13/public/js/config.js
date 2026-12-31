@@ -2,7 +2,7 @@
  * CONFIG — Cấu hình danh sách gian hàng & khóa lưu trữ
  * Lưu ý: Giữ nguyên STORAGE_KEY để không bao giờ xóa dữ liệu người dùng khi nâng cấp giao diện.
  */
-window.OmniConfig = {
+export const CONFIG = {
   USE_MOCK_DATA: true,
   API_BASE_URL: '/api/v1',
   STORAGE_KEY: 'omnishop_analytics_v6_clean',
@@ -37,3 +37,7 @@ window.OmniConfig = {
     }
   }
 };
+
+export const { STORAGE_KEY, SHOPS } = CONFIG;
+
+window.OmniConfig = CONFIG;
